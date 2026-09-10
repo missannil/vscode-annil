@@ -4,3 +4,6 @@
 <!-- 三元表达式中的根变量应计为 WXML 使用。 -->
 <view class="{{tabEnabled ? selectedProfile.enabled : profile.enabled}}"></view>
 <view class="{{items[0] ? profile.enabled : selectedProfile.enabled}}"></view>
+<view
+	class="{{ currentCenter === 'shop' ? 'bg-primary text-white' : 'bg-neutral-lightest text-neutral-dark' }}"
+></view>

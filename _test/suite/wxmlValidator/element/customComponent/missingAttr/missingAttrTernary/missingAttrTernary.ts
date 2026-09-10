@@ -1,7 +1,7 @@
 import { CustomComponent, DefineComponent, RootComponent } from "annil";
 import type { $SubInline } from "~/subInline/index.js";
 
-const rootComponent = RootComponent()({ data: { condition: true } });
+const rootComponent = RootComponent()({ data: { condition: true, activeIndex: 0 } });
 type Root = typeof rootComponent;
 type TestSubInline = Omit<$SubInline, "properties"> & { properties: Partial<$SubInline["properties"]> };
 const subInline = CustomComponent<Root, TestSubInline>()({

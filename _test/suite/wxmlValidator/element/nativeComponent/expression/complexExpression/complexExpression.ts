@@ -6,6 +6,7 @@ const rootComponent = RootComponent()({
     items: [1, 2, 3],
     tabEnabled: true,
     selectedProfile: { enabled: true },
+    currentCenter: "shop",
   },
 });
 

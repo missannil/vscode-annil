@@ -9,7 +9,8 @@ const MUSTACHE_RE = /\{\{(.+?)\}\}/g;
 /** 收集简单 mustache 表达式中的根数据名，不产生诊断。 */
 export function collectMustacheDataNames(text: string, usedNames: Set<string>): void {
   for (const match of text.matchAll(MUSTACHE_RE)) {
-    const expr = match[1].trim();
+    const rawExpression = match[1];
+    const expr = rawExpression.trim();
     if (expr.includes("(")) continue;
     if (/[?&|=<>!+\-*/%]/.test(expr)) {
       for (const variable of getExpressionVariables(expr)) {
@@ -45,7 +46,8 @@ export function validateTernaryCondition(
 
   const variables = getExpressionVariables(condition);
   const variableNames = new Set(variables.map((variable) => variable.name));
-  const parts = condition.split(/[&|=<>!+\-*/%()[\],]/g);
+  const conditionWithoutStrings = condition.replace(/(['"])(?:\\.|(?!\1).)*\1/g, (value) => " ".repeat(value.length));
+  const parts = conditionWithoutStrings.split(/[&|=<>!+\-*/%()[\],]/g);
   for (const part of parts) {
     const candidate = part.trim().split(/[.[]/, 1)[0];
     if (
@@ -114,7 +116,9 @@ export function validateMustacheText(
   usedNames?: Set<string>,
 ): void {
   for (const match of text.matchAll(MUSTACHE_RE)) {
-    const expr = match[1].trim();
+    const rawExpression = match[1];
+    const expr = rawExpression.trim();
+    const expressionOffset = rawExpression.search(/\S/);
 
     // 跳过内置变量与展开运算符
     if (expr === "item" || expr === "index" || expr.startsWith("...")) continue;
@@ -158,7 +162,7 @@ export function validateMustacheText(
           expr,
           validNames,
           diagnostics,
-          getPositionAtMatch(sourceStart, text, (match.index ?? 0) + 2),
+          getPositionAtMatch(sourceStart, text, (match.index ?? 0) + 2 + Math.max(expressionOffset, 0)),
           usedNames,
           ExpressionDiagnosticCode.unknownData,
           false,
@@ -168,7 +172,7 @@ export function validateMustacheText(
         usedNames?.add(variable.name);
         if (validNames.has(variable.name)) continue;
 
-        const variableOffset = (match.index ?? 0) + 2 + variable.offset;
+        const variableOffset = (match.index ?? 0) + 2 + Math.max(expressionOffset, 0) + variable.offset;
         diagnostics.push(
           createDiagnostic(
             new vscode.Range(

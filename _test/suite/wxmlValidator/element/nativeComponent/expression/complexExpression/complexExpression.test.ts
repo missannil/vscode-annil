@@ -105,4 +105,73 @@ describe("complexExpression", () => {
       await waitForDiagnostics(wxmlUri, (currentDiagnostics) => currentDiagnostics.length === 0, 10_000);
     }
   });
+
+  test("三元表达式应忽略字符串字面量并精确校验条件变量", async function() {
+    this.timeout(10_000);
+    const wxmlUri = Uri.file(
+      path.join(
+        projectRoot,
+        "_test/suite/wxmlValidator/element/nativeComponent/expression/complexExpression/complexExpression.wxml",
+      ),
+    );
+    const document = await workspace.openTextDocument(wxmlUri);
+    const originalText = document.getText();
+    const edit = new WorkspaceEdit();
+    edit.insert(
+      wxmlUri,
+      document.positionAt(originalText.length),
+      "\n<view class=\"{{ currentCenter === 'shop' ? 'bg-primary text-white' : 'bg-neutral-lightest text-neutral-dark' }}\"></view>\n",
+    );
+
+    try {
+      assert.strictEqual(await workspace.applyEdit(edit), true);
+      assert.deepStrictEqual(await waitForStableDiagnostics(wxmlUri, 0), []);
+    } finally {
+      const current = await workspace.openTextDocument(wxmlUri);
+      const restore = new WorkspaceEdit();
+      restore.replace(
+        wxmlUri,
+        new Range(new Position(0, 0), current.positionAt(current.getText().length)),
+        originalText,
+      );
+      assert.strictEqual(await workspace.applyEdit(restore), true);
+      await waitForDiagnostics(wxmlUri, (currentDiagnostics) => currentDiagnostics.length === 0, 10_000);
+    }
+  });
+
+  test("三元表达式未知条件变量的范围不应包含空格和字符串", async function() {
+    this.timeout(10_000);
+    const wxmlUri = Uri.file(
+      path.join(
+        projectRoot,
+        "_test/suite/wxmlValidator/element/nativeComponent/expression/complexExpression/complexExpression.wxml",
+      ),
+    );
+    const document = await workspace.openTextDocument(wxmlUri);
+    const originalText = document.getText();
+    const edit = new WorkspaceEdit();
+    edit.insert(
+      wxmlUri,
+      document.positionAt(originalText.length),
+      "\n<view class=\"{{ missingCenter === 'shop' ? 'on' : 'off' }}\"></view>\n",
+    );
+
+    try {
+      assert.strictEqual(await workspace.applyEdit(edit), true);
+      const diagnostics = await waitForStableDiagnostics(wxmlUri, 1);
+      assert.strictEqual(diagnostics.length, 1);
+      assert.strictEqual(diagnostics[0].message, "未知数据: \"missingCenter\"");
+      assert.strictEqual(document.getText(diagnostics[0].range), "missingCenter");
+    } finally {
+      const current = await workspace.openTextDocument(wxmlUri);
+      const restore = new WorkspaceEdit();
+      restore.replace(
+        wxmlUri,
+        new Range(new Position(0, 0), current.positionAt(current.getText().length)),
+        originalText,
+      );
+      assert.strictEqual(await workspace.applyEdit(restore), true);
+      await waitForDiagnostics(wxmlUri, (currentDiagnostics) => currentDiagnostics.length === 0, 10_000);
+    }
+  });
 });

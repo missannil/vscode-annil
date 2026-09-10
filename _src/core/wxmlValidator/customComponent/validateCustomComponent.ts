@@ -9,7 +9,7 @@ import {
 } from "../expression/validateMustache.js";
 
 const MUSTACHE_RE = /^\{\{\s*(.*?)\s*\}\}$/;
-const TERNARY_RE = /^([\w$.]+)\s*\?\s*([\w$.]+)\s*:\s*([\w$.]+)$/;
+const TERNARY_RE = /^(.+?)\s*\?\s*([\w$]+)\s*:\s*([\w$]+)$/;
 const OPTIONAL_COMPONENT_ATTRIBUTES = new Set(["isReady"]);
 
 export const CustomComponentDiagnosticCode = {
@@ -18,6 +18,8 @@ export const CustomComponentDiagnosticCode = {
   attributeValueMismatch: "annil.customComponent.attributeValueMismatch",
   eventValueMismatch: "annil.customComponent.eventValueMismatch",
   unknownData: "annil.customComponent.unknownData",
+  ternaryTrueValueMismatch: "annil.customComponent.ternaryTrueValueMismatch",
+  ternaryFalseValueMismatch: "annil.customComponent.ternaryFalseValueMismatch",
 } as const;
 
 /** 校验自定义组件标签的属性契约。 */
@@ -459,6 +461,7 @@ function validateCustomValue(
   }
 }
 
+// eslint-disable-next-line complexity -- 三元属性需要同时校验条件作用域与分支契约
 function validateTernaryValue(
   name: string,
   value: string,
@@ -484,8 +487,43 @@ function validateTernaryValue(
   }
   const match = expression === undefined ? undefined : TERNARY_RE.exec(expression);
   const [trueValue, falseValue] = expectedValues;
-  if (match !== undefined && match !== null) usedNames?.add(getTopName(match[1]));
-  if (match?.[2] === trueValue && match[3] === falseValue && validScopeNames.has(getTopName(match[1]))) return;
+  if (match !== undefined && match !== null) {
+    usedNames?.add(getTopName(match[1]));
+    const questionOffset = expression?.indexOf("?") ?? -1;
+    const colonOffset = expression?.indexOf(":", questionOffset + 1) ?? -1;
+    if (match[2] !== trueValue) {
+      addTernaryBranchDiagnostic(
+        name,
+        value,
+        match[2],
+        `无效的变量: "${match[2]}"`,
+        trueValue,
+        CustomComponentDiagnosticCode.ternaryTrueValueMismatch,
+        startLine,
+        textlines,
+        diagnostics,
+        nodeStartOffset,
+        questionOffset + 1,
+      );
+    }
+    if (match[3] !== falseValue) {
+      addTernaryBranchDiagnostic(
+        name,
+        value,
+        match[3],
+        `无效的变量: "${match[3]}"`,
+        falseValue,
+        CustomComponentDiagnosticCode.ternaryFalseValueMismatch,
+        startLine,
+        textlines,
+        diagnostics,
+        nodeStartOffset,
+        colonOffset + 1,
+      );
+    }
+
+    return;
+  }
 
   addDiagnosticAtAttributeValue(
     diagnostics,
@@ -493,10 +531,38 @@ function validateTernaryValue(
     name,
     value,
     textlines,
-    `属性 "${name}" 应为 "{{condition ? ${trueValue} : ${falseValue}}}"`,
-    { replaceText: `{{condition ? ${trueValue} : ${falseValue}}}` },
+    `属性 "${name}" 应为 "{{条件表达式 ? ${trueValue} : ${falseValue}}}"`,
+    { replaceText: `{{条件表达式 ? ${trueValue} : ${falseValue}}}` },
     CustomComponentDiagnosticCode.attributeValueMismatch,
     nodeStartOffset,
+  );
+}
+
+function addTernaryBranchDiagnostic(
+  name: string,
+  value: string,
+  branchValue: string,
+  message: string,
+  replacementValue: string,
+  diagnosticCode: string,
+  startLine: number,
+  textlines: string[],
+  diagnostics: vscode.Diagnostic[],
+  nodeStartOffset: number | undefined,
+  branchOffset: number,
+): void {
+  addDiagnosticAtMustacheExpression(
+    diagnostics,
+    startLine,
+    name,
+    value,
+    branchValue,
+    textlines,
+    message,
+    { replaceText: replacementValue },
+    diagnosticCode,
+    nodeStartOffset,
+    value.indexOf("{{") + 2 + branchOffset + (value.slice(value.indexOf("{{") + 2 + branchOffset).search(/\S/) ?? 0),
   );
 }
 
@@ -547,7 +613,7 @@ function getExpectedAttributeValue(expectedValue: AttrValue): string {
     case "Custom":
       return "{{自定义}}";
     case "Ternary":
-      return `{{condition ? ${expectedValue.values[0]} : ${expectedValue.values[1]}}}`;
+      return `{{条件表达式 ? ${expectedValue.values[0]} : ${expectedValue.values[1]}}}`;
   }
 }
 

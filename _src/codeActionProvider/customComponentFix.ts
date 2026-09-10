@@ -4,7 +4,7 @@ import { positionAt, readOpeningTag } from "../core/wxmlValidator/element/openin
 
 const MISSING_ATTRIBUTE_RE = /^缺少属性: "([^"]+)"$/;
 const UNKNOWN_ATTRIBUTE_RE = /^未知属性: "([^"]+)"$/;
-const EXACT_VALUE_RE = /^属性 "([^"]+)" 应绑定/;
+const EXACT_VALUE_RE = /^属性 "([^"]+)" (?:应绑定|应为)/;
 
 function createAction(
   wxmlUri: vscode.Uri,
@@ -107,6 +107,18 @@ export function generateCustomComponentCodeActions(
 
     const action = createAction(document.uri, diagnostic, `修复属性 “${exact[1]}”`);
     action.edit?.replace(document.uri, range, replaceText);
+
+    return [action];
+  }
+
+  const branchCode = diagnostic.code === CustomComponentDiagnosticCode.ternaryTrueValueMismatch
+    || diagnostic.code === CustomComponentDiagnosticCode.ternaryFalseValueMismatch;
+  if (branchCode) {
+    const replaceText = getInfo(diagnostic).replaceText;
+    if (replaceText === undefined) return [];
+
+    const action = createAction(document.uri, diagnostic, "修复三元表达式值");
+    action.edit?.replace(document.uri, diagnostic.range, replaceText);
 
     return [action];
   }
