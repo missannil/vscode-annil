@@ -2,7 +2,7 @@ import { type Domhandler, vscode } from "#deps";
 import { configuration } from "../../../configuration/index.js";
 import type { AttrValue, CustomComponentInfo } from "../../types/TsFileInfo.js";
 import { findOpeningTagAttributeNameRange, findOpeningTagAttributeValueRange } from "../element/openingTag.js";
-import { validateMustacheText } from "../expression/validateMustache.js";
+import { getExpressionVariables, validateMustacheText } from "../expression/validateMustache.js";
 
 const MUSTACHE_RE = /^\{\{\s*(.*?)\s*\}\}$/;
 const TERNARY_RE = /^([\w$.]+)\s*\?\s*([\w$.]+)\s*:\s*([\w$.]+)$/;
@@ -437,24 +437,6 @@ function validateCustomValue(
       );
     }
   }
-}
-
-type ExpressionVariable = { name: string; offset: number };
-
-/** 提取表达式中的根变量，成员名、字符串内容和保留字不作为数据引用。 */
-function getExpressionVariables(expression: string): ExpressionVariable[] {
-  const withoutStrings = expression.replace(/(['"])(?:\\.|(?!\1).)*\1/g, (value) => " ".repeat(value.length));
-  const variables: ExpressionVariable[] = [];
-  const variablePattern = /[A-Za-z_$][\w$]*/g;
-  const reservedNames = new Set(["true", "false", "null", "undefined"]);
-
-  for (const match of withoutStrings.matchAll(variablePattern)) {
-    const offset = match.index ?? 0;
-    if (reservedNames.has(match[0]) || withoutStrings[offset - 1] === ".") continue;
-    variables.push({ name: match[0], offset });
-  }
-
-  return variables;
 }
 
 function validateTernaryValue(

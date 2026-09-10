@@ -10,11 +10,35 @@ const MUSTACHE_RE = /\{\{(.+?)\}\}/g;
 export function collectMustacheDataNames(text: string, usedNames: Set<string>): void {
   for (const match of text.matchAll(MUSTACHE_RE)) {
     const expr = match[1].trim();
-    if (expr.includes("(") || expr.includes("+") || expr.includes("?")) continue;
+    if (expr.includes("?")) {
+      for (const variable of getExpressionVariables(expr)) {
+        if (isValidVariableName(variable.name)) usedNames.add(variable.name);
+      }
+      continue;
+    }
+    if (expr.includes("(") || expr.includes("+")) continue;
     const memberStart = expr.search(/[.\[]/);
     const topVar = memberStart >= 0 ? expr.slice(0, memberStart) : expr;
     if (isValidVariableName(topVar)) usedNames.add(topVar);
   }
+}
+
+export type ExpressionVariable = { name: string; offset: number };
+
+/** 提取表达式中的根变量，成员名、下标内容和保留字不作为数据引用。 */
+export function getExpressionVariables(expression: string): ExpressionVariable[] {
+  const withoutStrings = expression.replace(/(['"])(?:\\.|(?!\1).)*\1/g, (value) => " ".repeat(value.length));
+  const variables: ExpressionVariable[] = [];
+  const variablePattern = /[A-Za-z_$][\w$]*/g;
+  const reservedNames = new Set(["true", "false", "null", "undefined"]);
+
+  for (const match of withoutStrings.matchAll(variablePattern)) {
+    const offset = match.index ?? 0;
+    if (reservedNames.has(match[0]) || withoutStrings[offset - 1] === ".") continue;
+    variables.push({ name: match[0], offset });
+  }
+
+  return variables;
 }
 
 /**
@@ -56,8 +80,13 @@ export function validateMustacheText(
       continue;
     }
 
-    // 复杂表达式暂跳过变量校验
-    if (expr.includes("(") || expr.includes("+") || expr.includes("?")) continue;
+    // 复杂表达式暂跳过变量校验，但三元表达式中的根变量仍需计为使用。
+    if (expr.includes("?")) {
+      for (const variable of getExpressionVariables(expr)) usedNames?.add(variable.name);
+
+      continue;
+    }
+    if (expr.includes("(") || expr.includes("+")) continue;
 
     // ② 变量名语法校验
     const memberStart = expr.search(/[.\[]/);

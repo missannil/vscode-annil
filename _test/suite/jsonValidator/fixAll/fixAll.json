@@ -3,9 +3,10 @@
   "component": true,
   "usingComponents": {
     "pathComponent": "/wrong/path",
-    "missingComponent": "/components/subInline/index"
+    "unknownComponent": "/components/unknownComponent"
   },
   "componentPlaceholder": {
-    "pathComponent": "view"
+    "pathComponent": "view",
+    "unknownPlaceholder": "view"
   }
 }

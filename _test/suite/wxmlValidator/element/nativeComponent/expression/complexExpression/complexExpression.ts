@@ -4,9 +4,8 @@ const rootComponent = RootComponent()({
   data: {
     profile: { enabled: true },
     items: [1, 2, 3],
-    isReady: true,
-    enabled: true,
-    count: 1,
+    tabEnabled: true,
+    selectedProfile: { enabled: true },
   },
 });
 
