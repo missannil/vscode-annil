@@ -2,7 +2,11 @@ import { type Domhandler, vscode } from "#deps";
 import { configuration } from "../../../configuration/index.js";
 import type { AttrValue, CustomComponentInfo } from "../../types/TsFileInfo.js";
 import { findOpeningTagAttributeNameRange, findOpeningTagAttributeValueRange } from "../element/openingTag.js";
-import { getExpressionVariables, validateMustacheText } from "../expression/validateMustache.js";
+import {
+  getExpressionVariables,
+  validateMustacheText,
+  validateTernaryCondition,
+} from "../expression/validateMustache.js";
 
 const MUSTACHE_RE = /^\{\{\s*(.*?)\s*\}\}$/;
 const TERNARY_RE = /^([\w$.]+)\s*\?\s*([\w$.]+)\s*:\s*([\w$.]+)$/;
@@ -419,6 +423,22 @@ function validateCustomValue(
     // 每个根变量都需要单独校验，不能把整个表达式当成一个变量名。
     if (expression.includes("(")) continue;
 
+    if (expression.includes("?")) {
+      const valueStart = findOpeningTagAttributeValueRange(textlines, startLine, name, value, nodeStartOffset).start;
+      validateTernaryCondition(
+        expression,
+        validScopeNames,
+        diagnostics,
+        new vscode.Position(
+          valueStart.line,
+          valueStart.character + value.indexOf("{{") + 2 + (match.index ?? 0),
+        ),
+        usedNames,
+        CustomComponentDiagnosticCode.unknownData,
+        false,
+      );
+    }
+
     for (const variable of getExpressionVariables(expression)) {
       usedNames?.add(variable.name);
       if (validScopeNames.has(variable.name)) continue;
@@ -451,6 +471,17 @@ function validateTernaryValue(
   usedNames?: Set<string>,
 ): void {
   const expression = getMustacheExpression(value);
+  if (expression !== undefined) {
+    const valueStart = findOpeningTagAttributeValueRange(textlines, startLine, name, value, nodeStartOffset).start;
+    validateTernaryCondition(
+      expression,
+      validScopeNames,
+      diagnostics,
+      new vscode.Position(valueStart.line, valueStart.character + value.indexOf("{{") + 2),
+      usedNames,
+      CustomComponentDiagnosticCode.unknownData,
+    );
+  }
   const match = expression === undefined ? undefined : TERNARY_RE.exec(expression);
   const [trueValue, falseValue] = expectedValues;
   if (match !== undefined && match !== null) usedNames?.add(getTopName(match[1]));

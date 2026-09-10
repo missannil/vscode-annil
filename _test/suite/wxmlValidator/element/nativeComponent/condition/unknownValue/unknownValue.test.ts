@@ -18,13 +18,18 @@ describe("conditionUnknownValue", () => {
     const document = await workspace.openTextDocument(wxmlUri);
     await window.showTextDocument(document);
 
-    const diagnostics = await waitForStableDiagnostics(wxmlUri, 2);
+    const diagnostics = await waitForStableDiagnostics(wxmlUri, 4);
     assert.deepStrictEqual(
       diagnostics.map((diagnostic) => diagnostic.message),
-      ["未知数据: \"missing\"", "未知数据: \"missing\""],
+      [
+        "未知数据: \"missing\"",
+        "未知数据: \"missingA\"",
+        "未知数据: \"missingB\"",
+        "未知数据: \"missing\"",
+      ],
     );
 
-    const expectedValues = ["missing", "missing"];
+    const expectedValues = ["missing", "missingA", "missingB", "missing"];
     diagnostics.forEach((diagnostic, index) => {
       const value = expectedValues[index];
       const start = document.lineAt(diagnostic.range.start.line).text.indexOf(value);

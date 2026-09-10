@@ -10,13 +10,13 @@ const MUSTACHE_RE = /\{\{(.+?)\}\}/g;
 export function collectMustacheDataNames(text: string, usedNames: Set<string>): void {
   for (const match of text.matchAll(MUSTACHE_RE)) {
     const expr = match[1].trim();
-    if (expr.includes("?")) {
+    if (expr.includes("(")) continue;
+    if (/[?&|=<>!+\-*/%]/.test(expr)) {
       for (const variable of getExpressionVariables(expr)) {
         if (isValidVariableName(variable.name)) usedNames.add(variable.name);
       }
       continue;
     }
-    if (expr.includes("(") || expr.includes("+")) continue;
     const memberStart = expr.search(/[.\[]/);
     const topVar = memberStart >= 0 ? expr.slice(0, memberStart) : expr;
     if (isValidVariableName(topVar)) usedNames.add(topVar);
@@ -24,6 +24,62 @@ export function collectMustacheDataNames(text: string, usedNames: Set<string>): 
 }
 
 export type ExpressionVariable = { name: string; offset: number };
+
+/** 校验三元表达式条件中的变量；分支值由调用方的契约规则单独校验。 */
+// eslint-disable-next-line complexity -- 三元条件需要区分语法变量、作用域变量与字面量
+export function validateTernaryCondition(
+  expression: string,
+  validNames: ReadonlySet<string>,
+  diagnostics: vscode.Diagnostic[],
+  sourceStart: vscode.Position,
+  usedNames?: Set<string>,
+  unknownCode: string = ExpressionDiagnosticCode.unknownData,
+  checkScope = true,
+): void {
+  const questionMark = expression.indexOf("?");
+  if (questionMark < 0) return;
+
+  const condition = expression.slice(0, questionMark).trim();
+  const conditionOffset = expression.slice(0, questionMark).search(/\S/);
+  if (condition.length === 0 || conditionOffset < 0) return;
+
+  const variables = getExpressionVariables(condition);
+  const variableNames = new Set(variables.map((variable) => variable.name));
+  const parts = condition.split(/[&|=<>!+\-*/%()[\],]/g);
+  for (const part of parts) {
+    const candidate = part.trim().split(/[.[]/, 1)[0];
+    if (
+      candidate.length === 0
+      || variableNames.has(candidate)
+      || /^(?:true|false|null|undefined|\d+(?:\.\d+)?)$/.test(candidate)
+    ) continue;
+
+    const candidateOffset = condition.indexOf(candidate);
+    addExpressionVariableDiagnostic(
+      candidate,
+      conditionOffset + candidateOffset,
+      validNames,
+      diagnostics,
+      sourceStart,
+      usedNames,
+      unknownCode,
+      checkScope,
+    );
+  }
+
+  for (const variable of variables) {
+    addExpressionVariableDiagnostic(
+      variable.name,
+      conditionOffset + variable.offset,
+      validNames,
+      diagnostics,
+      sourceStart,
+      usedNames,
+      unknownCode,
+      checkScope,
+    );
+  }
+}
 
 /** 提取表达式中的根变量，成员名、下标内容和保留字不作为数据引用。 */
 export function getExpressionVariables(expression: string): ExpressionVariable[] {
@@ -80,13 +136,53 @@ export function validateMustacheText(
       continue;
     }
 
-    // 复杂表达式暂跳过变量校验，但三元表达式中的根变量仍需计为使用。
-    if (expr.includes("?")) {
-      for (const variable of getExpressionVariables(expr)) usedNames?.add(variable.name);
+    // 函数调用暂不做静态推断；其他可静态分析的复杂表达式逐个校验根变量。
+    if (expr.includes("(")) continue;
+    if (/^[A-Za-z_$][\w$]*-[A-Za-z_$][\w$]*$/.test(expr)) {
+      const matchStart = match.index ?? 0;
+      diagnostics.push(
+        createDiagnostic(
+          new vscode.Range(
+            getPositionAtMatch(sourceStart, text, matchStart),
+            getPositionAtMatch(sourceStart, text, matchStart + expr.length),
+          ),
+          `无效的变量: "${expr}"`,
+          ExpressionDiagnosticCode.invalidVariable,
+        ),
+      );
+      continue;
+    }
+    if (/[?&|=<>!+\-*/%]/.test(expr)) {
+      if (expr.includes("?")) {
+        validateTernaryCondition(
+          expr,
+          validNames,
+          diagnostics,
+          getPositionAtMatch(sourceStart, text, (match.index ?? 0) + 2),
+          usedNames,
+          ExpressionDiagnosticCode.unknownData,
+          false,
+        );
+      }
+      for (const variable of getExpressionVariables(expr)) {
+        usedNames?.add(variable.name);
+        if (validNames.has(variable.name)) continue;
+
+        const variableOffset = (match.index ?? 0) + 2 + variable.offset;
+        diagnostics.push(
+          createDiagnostic(
+            new vscode.Range(
+              getPositionAtMatch(sourceStart, text, variableOffset),
+              getPositionAtMatch(sourceStart, text, variableOffset + variable.name.length),
+            ),
+            `未知数据: "${variable.name}"`,
+            ExpressionDiagnosticCode.unknownData,
+          ),
+        );
+      }
 
       continue;
     }
-    if (expr.includes("(") || expr.includes("+")) continue;
 
     // ② 变量名语法校验
     const memberStart = expr.search(/[.\[]/);
@@ -163,4 +259,29 @@ function createDiagnostic(range: vscode.Range, message: string, code: string): v
   diagnostic.code = code;
 
   return diagnostic;
+}
+
+function addExpressionVariableDiagnostic(
+  name: string,
+  offset: number,
+  validNames: ReadonlySet<string>,
+  diagnostics: vscode.Diagnostic[],
+  sourceStart: vscode.Position,
+  usedNames: Set<string> | undefined,
+  unknownCode: string,
+  checkScope: boolean,
+): void {
+  usedNames?.add(name);
+  if (validNames.has(name) || (isValidVariableName(name) && !checkScope)) return;
+
+  const start = getPositionAtMatch(sourceStart, name, offset);
+  const code = isValidVariableName(name) ? unknownCode : ExpressionDiagnosticCode.invalidVariable;
+  const message = isValidVariableName(name) ? `未知数据: "${name}"` : `无效的变量: "${name}"`;
+  diagnostics.push(
+    createDiagnostic(
+      new vscode.Range(start, new vscode.Position(start.line, start.character + name.length)),
+      message,
+      code,
+    ),
+  );
 }

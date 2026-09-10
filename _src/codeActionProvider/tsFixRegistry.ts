@@ -9,19 +9,19 @@ import {
 type TsFixGenerator = (
   document: vscode.TextDocument,
   diagnostic: vscode.Diagnostic,
-) => vscode.CodeAction | undefined;
+) => vscode.CodeAction | undefined | Promise<vscode.CodeAction | undefined>;
 
-const tsFixGenerators: ReadonlyMap<string, TsFixGenerator> = new Map([
+const tsFixGenerators: ReadonlyMap<string, TsFixGenerator> = new Map<string, TsFixGenerator>([
   [UnusedDataDiagnosticCode.unusedData, generateUnusedDataDeleteAction],
   [UnusedDataDiagnosticCode.suggestInternal, generateSuggestInternalAction],
 ]);
 
-export function generateRegisteredTsFixes(
+export async function generateRegisteredTsFixes(
   document: vscode.TextDocument,
   diagnostic: vscode.Diagnostic,
-): vscode.CodeAction[] {
+): Promise<vscode.CodeAction[]> {
   if (typeof diagnostic.code !== "string") return [];
-  const action = tsFixGenerators.get(diagnostic.code)?.(document, diagnostic);
+  const action = await tsFixGenerators.get(diagnostic.code)?.(document, diagnostic);
   const ignoreAction = generateUnusedDataIgnoreAction(document, diagnostic);
   const actions: vscode.CodeAction[] = [];
   if (action !== undefined) actions.push(action);

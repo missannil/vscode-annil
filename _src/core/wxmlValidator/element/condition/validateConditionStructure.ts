@@ -1,6 +1,7 @@
-import { type Domhandler } from "#deps";
+import { type Domhandler, vscode } from "#deps";
 import type { WxmlValidationContext } from "../../context.js";
 import { findIllegalOperator } from "../../expression/validateIllegalOperator.js";
+import { getExpressionVariables } from "../../expression/validateMustache.js";
 import { getConditionAttributes } from "./conditionAttributes.js";
 import { ConditionDiagnosticCode, createConditionDiagnostic } from "./conditionDiagnostics.js";
 
@@ -106,7 +107,32 @@ export function validateConditionStructure(
   const simpleConditionRoot = isConditionalAttribute
     ? getSimpleConditionRoot(conditionAttribute.value)
     : undefined;
-  if (conditionRoot !== undefined && !validNames.has(conditionRoot)) {
+  const conditionExpression = isConditionalAttribute
+    ? getConditionExpression(conditionAttribute.value)
+    : undefined;
+  const expressionVariables = conditionExpression === undefined
+    ? []
+    : getExpressionVariables(conditionExpression);
+  const isComplexCondition = expressionVariables.length > 1
+    || (conditionExpression !== undefined && /[?&|=<>!+\-*/%]/.test(conditionExpression));
+  if (isComplexCondition) {
+    for (const variable of expressionVariables) {
+      if (validNames.has(variable.name) || conditionAttribute.expressionRange === undefined) continue;
+      const start = conditionAttribute.expressionRange.start;
+      const variableStart = new vscode.Position(start.line, start.character + variable.offset);
+      context.diagnosticList.push(
+        createConditionDiagnostic(
+          conditionAttribute,
+          `未知数据: "${variable.name}"`,
+          ConditionDiagnosticCode.unknownValue,
+          new vscode.Range(
+            variableStart,
+            new vscode.Position(variableStart.line, variableStart.character + variable.name.length),
+          ),
+        ),
+      );
+    }
+  } else if (conditionRoot !== undefined && !validNames.has(conditionRoot)) {
     context.diagnosticList.push(
       createConditionDiagnostic(
         conditionAttribute,
@@ -135,13 +161,18 @@ function isMustacheValue(value: string): boolean {
 }
 
 function getConditionRoot(value: string | undefined): string | undefined {
-  if (value === undefined || !isMustacheValue(value)) return undefined;
-
-  const expression = value.trim().slice(2, -2).trim();
+  const expression = getConditionExpression(value);
+  if (expression === undefined) return undefined;
   if (expression === "true" || expression === "false") return undefined;
   const rootMatch = /^([A-Za-z_$][\w$]*)(?:$|[.[])/.exec(expression);
 
   return rootMatch?.[1];
+}
+
+function getConditionExpression(value: string | undefined): string | undefined {
+  if (value === undefined || !isMustacheValue(value)) return undefined;
+
+  return value.trim().slice(2, -2).trim();
 }
 
 function getSimpleConditionRoot(value: string | undefined): string | undefined {

@@ -3,6 +3,8 @@ import { ChunkComponent, type CreateComponentDoc, CustomComponent, DefineCompone
 const root = RootComponent()({
   data: {
     rootUnused: 1,
+    isManager: true,
+    isExpired: false,
   },
 });
 

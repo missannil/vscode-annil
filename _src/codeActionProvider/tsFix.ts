@@ -73,78 +73,29 @@ export function generateUnusedDataIgnoreAction(
   return action;
 }
 
-/** 将 RootComponent 对外字段改为内部字段，并同步重命名 TS 中的所有同名标识符。 */
-export function generateSuggestInternalAction(
+/** 将 RootComponent 对外字段交给 TypeScript rename provider 改为内部字段。 */
+export async function generateSuggestInternalAction(
   document: vscode.TextDocument,
   diagnostic: vscode.Diagnostic,
-): vscode.CodeAction | undefined {
-  const { name } = getInfo(diagnostic);
+): Promise<vscode.CodeAction | undefined> {
+  const { memberStart, name } = getInfo(diagnostic);
   if (name === undefined || name.startsWith(configuration.innerDataPrefix)) return undefined;
 
   const newName = `${configuration.innerDataPrefix}${name}`;
-  const edit = new vscode.WorkspaceEdit();
-  const visited = new Set<string>();
-  addRenameEdits(document.uri, document.getText(), name, newName, edit, visited);
-  collectImportedRenameEdits(document.uri.fsPath, document.getText(), name, newName, edit, visited);
+  if (memberStart === undefined) return undefined;
+  const edit = await vscode.commands.executeCommand<vscode.WorkspaceEdit | undefined>(
+    "vscode.executeDocumentRenameProvider",
+    document.uri,
+    document.positionAt(memberStart),
+    newName,
+  );
 
-  if (edit.entries().length === 0) return undefined;
+  if (edit === undefined || edit.entries().length === 0) return undefined;
   const action = new vscode.CodeAction(`改为内部字段 “${newName}”`, vscode.CodeActionKind.QuickFix);
   action.diagnostics = [diagnostic];
   action.edit = edit;
 
   return action;
-}
-
-function addRenameEdits(
-  uri: vscode.Uri,
-  text: string,
-  oldName: string,
-  newName: string,
-  edit: vscode.WorkspaceEdit,
-  visited: Set<string>,
-): void {
-  if (visited.has(uri.fsPath)) return;
-  visited.add(uri.fsPath);
-  const ast = parse(text, { sourceType: "module", plugins: ["typescript"] });
-  traverse(ast, {
-    Identifier(path) {
-      if (path.node.name !== oldName || path.node.start == null || path.node.end == null) return;
-      // Babel 会为 `{ subGoods }` 的 key 和 value 各生成一个 Identifier，
-      // 两者范围相同；只处理 value，避免同一位置被添加两次前缀。
-      const parent = path.parentPath?.node;
-      if (parent?.type === "ObjectProperty" && parent.shorthand && parent.key === path.node) return;
-      edit.replace(
-        uri,
-        new vscode.Range(positionAt(text, path.node.start), positionAt(text, path.node.end)),
-        newName,
-      );
-    },
-    StringLiteral(path) {
-      const parent = path.parentPath?.node;
-      if (path.node.value !== oldName || parent?.type !== "ObjectProperty" || parent.key.type !== "Identifier") return;
-      if (parent.key.name !== "inherit" || path.node.start == null || path.node.end == null) return;
-      edit.replace(
-        uri,
-        new vscode.Range(positionAt(text, path.node.start), positionAt(text, path.node.end)),
-        `"${newName}"`,
-      );
-    },
-    TSPropertySignature(path) {
-      if (!isTypePropertiesMember(path) || path.node.start == null || path.node.end == null) return;
-      const propertyName = getTypePropertyName(path.node.key);
-      if (propertyName === undefined || !propertyName.endsWith(`_${oldName}`)) return;
-      const prefix = propertyName.slice(0, -oldName.length);
-      const replacement = `${prefix}${newName}`;
-      const keyStart = path.node.key.start;
-      const keyEnd = path.node.key.end;
-      if (keyStart == null || keyEnd == null) return;
-      edit.replace(
-        uri,
-        new vscode.Range(positionAt(text, keyStart), positionAt(text, keyEnd)),
-        replacement,
-      );
-    },
-  });
 }
 
 function addTypePropertyDeleteEdit(
@@ -212,32 +163,6 @@ function getTypePropertyName(key: Node | null | undefined): string | undefined {
   if (isStringLiteral(key)) return key.value;
 
   return undefined;
-}
-
-function collectImportedRenameEdits(
-  importingFsPath: string,
-  text: string,
-  oldName: string,
-  newName: string,
-  edit: vscode.WorkspaceEdit,
-  visited: Set<string>,
-): void {
-  const ast = parse(text, { sourceType: "module", plugins: ["typescript"] });
-  traverse(ast, {
-    ImportDeclaration(path) {
-      const importedPath = resolveImportedTsPath(importingFsPath, path.node.source.value);
-      if (importedPath === undefined || visited.has(importedPath)) return;
-      const importedUri = vscode.Uri.file(importedPath);
-      const importedDocument = vscode.workspace.textDocuments.find((candidate) =>
-        candidate.uri.fsPath === importedPath
-      );
-      // 防御：文件可能在解析后被删除或权限变化，单个文件失败不应中断整体修复。
-      const importedText = importedDocument?.getText() ?? readFileSafe(importedPath);
-      if (importedText === undefined) return;
-      addRenameEdits(importedUri, importedText, oldName, newName, edit, visited);
-      collectImportedRenameEdits(importedPath, importedText, oldName, newName, edit, visited);
-    },
-  });
 }
 
 function positionAt(text: string, offset: number): vscode.Position {

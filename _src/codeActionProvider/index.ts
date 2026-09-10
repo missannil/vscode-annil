@@ -23,10 +23,10 @@ function generateJsonCodeActions(
   return generateRegisteredJsonFixes(document, diagnostic);
 }
 
-function generateTsCodeActions(
+async function generateTsCodeActions(
   document: vscode.TextDocument,
   diagnostic: vscode.Diagnostic,
-): vscode.CodeAction[] {
+): Promise<vscode.CodeAction[]> {
   return generateRegisteredTsFixes(document, diagnostic);
 }
 
@@ -93,17 +93,19 @@ class JsonCodeActionProvider implements vscode.CodeActionProvider {
 
 /** 为 TypeScript 诊断提供手动 Quick Fix；这些修复不参与 fix-all。 */
 class TypeScriptCodeActionProvider implements vscode.CodeActionProvider {
-  public provideCodeActions(
+  public async provideCodeActions(
     document: vscode.TextDocument,
     range: vscode.Range,
     context: vscode.CodeActionContext,
-  ): vscode.CodeAction[] {
-    return context.diagnostics.flatMap((diagnostic) => {
+  ): Promise<vscode.CodeAction[]> {
+    const actions = await Promise.all(context.diagnostics.map(async (diagnostic) => {
       if (diagnostic.source !== EXTENSION_NAME) return [];
       if (!diagnostic.range.intersection(range)) return [];
 
-      return addFormatCommands(document, generateTsCodeActions(document, diagnostic));
-    });
+      return addFormatCommands(document, await generateTsCodeActions(document, diagnostic));
+    }));
+
+    return actions.flat();
   }
 }
 

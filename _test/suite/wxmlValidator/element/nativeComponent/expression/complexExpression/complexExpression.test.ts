@@ -1,7 +1,7 @@
 import { assert, fileURLToPath, path } from "#deps";
 import { describe, it as test } from "mocha";
-import { Uri, window, workspace } from "vscode";
-import { waitForDiagnostics, waitForDiagnosticUpdate } from "../../../../diagnosticHelper.js";
+import { Position, Range, Uri, window, workspace, WorkspaceEdit } from "vscode";
+import { waitForDiagnostics, waitForDiagnosticUpdate, waitForStableDiagnostics } from "../../../../diagnosticHelper.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -16,10 +16,10 @@ describe("complexExpression", () => {
         "_test/suite/wxmlValidator/element/nativeComponent/expression/complexExpression/complexExpression.wxml",
       ),
     );
-    const diagnosticsReady = waitForDiagnosticUpdate(wxmlUri, (current) => current.length === 0);
     const document = await workspace.openTextDocument(wxmlUri);
     await window.showTextDocument(document);
 
+    const diagnosticsReady = waitForDiagnosticUpdate(wxmlUri, (current) => current.length === 0);
     assert.deepStrictEqual(await diagnosticsReady, []);
 
     const tsUri = Uri.file(
@@ -31,5 +31,78 @@ describe("complexExpression", () => {
     const tsDocument = await workspace.openTextDocument(tsUri);
     await window.showTextDocument(tsDocument);
     assert.deepStrictEqual(await waitForDiagnostics(tsUri, (current) => current.length === 0), []);
+  });
+
+  test("复杂逻辑表达式中的未知变量应分别报告", async function() {
+    this.timeout(10_000);
+    const wxmlUri = Uri.file(
+      path.join(
+        projectRoot,
+        "_test/suite/wxmlValidator/element/nativeComponent/expression/complexExpression/complexExpression.wxml",
+      ),
+    );
+    const document = await workspace.openTextDocument(wxmlUri);
+    const originalText = document.getText();
+    const edit = new WorkspaceEdit();
+    edit.insert(wxmlUri, document.positionAt(originalText.length), "\n<view class=\"{{a && b}}\"></view>\n");
+
+    try {
+      assert.strictEqual(await workspace.applyEdit(edit), true);
+      const diagnostics = await waitForStableDiagnostics(wxmlUri, 2);
+      assert.deepStrictEqual(
+        diagnostics.map((diagnostic) => diagnostic.message),
+        ["未知数据: \"a\"", "未知数据: \"b\""],
+      );
+    } finally {
+      const current = await workspace.openTextDocument(wxmlUri);
+      const restore = new WorkspaceEdit();
+      restore.replace(
+        wxmlUri,
+        new Range(
+          new Position(0, 0),
+          current.positionAt(current.getText().length),
+        ),
+        originalText,
+      );
+      assert.strictEqual(await workspace.applyEdit(restore), true);
+      await waitForDiagnostics(wxmlUri, (currentDiagnostics) => currentDiagnostics.length === 0, 10_000);
+    }
+  });
+
+  test("原生组件三元表达式的条件变量应校验作用域", async function() {
+    this.timeout(10_000);
+    const wxmlUri = Uri.file(
+      path.join(
+        projectRoot,
+        "_test/suite/wxmlValidator/element/nativeComponent/expression/complexExpression/complexExpression.wxml",
+      ),
+    );
+    const document = await workspace.openTextDocument(wxmlUri);
+    const originalText = document.getText();
+    const edit = new WorkspaceEdit();
+    edit.insert(
+      wxmlUri,
+      document.positionAt(originalText.length),
+      "\n<view class=\"{{missingCondition ? selectedProfile.enabled : profile.enabled}}\"></view>\n",
+    );
+
+    try {
+      assert.strictEqual(await workspace.applyEdit(edit), true);
+      const diagnostics = await waitForStableDiagnostics(wxmlUri, 1);
+      assert.deepStrictEqual(
+        diagnostics.map((diagnostic) => diagnostic.message),
+        ["未知数据: \"missingCondition\""],
+      );
+    } finally {
+      const current = await workspace.openTextDocument(wxmlUri);
+      const restore = new WorkspaceEdit();
+      restore.replace(
+        wxmlUri,
+        new Range(new Position(0, 0), current.positionAt(current.getText().length)),
+        originalText,
+      );
+      assert.strictEqual(await workspace.applyEdit(restore), true);
+      await waitForDiagnostics(wxmlUri, (currentDiagnostics) => currentDiagnostics.length === 0, 10_000);
+    }
   });
 });
