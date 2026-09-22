@@ -180,21 +180,19 @@ function validateAllowedAttributeValue(
   );
 }
 
-/**
- * CustomComponent 的内部字段以组件变量名作为前缀，WXML 对外暴露的属性不带该前缀。
- * 同时保留带前缀的写法，兼容旧项目和现有生成的 WXML。
- */
+/** 双下划线字段是内部字段，WXML 只允许去掉组件变量名前缀后的公开属性名。 */
 function getAttributeAliases(name: string): string[] {
   const separator = name.indexOf("_");
-  // `component__field` 去除组件前缀后是 `_field`，不能再次把开头的
-  // 下划线当作分隔符，否则会错误地把 `field` 也当成合法属性名。
   if (separator <= 0) return [name];
 
-  return [name, name.slice(separator + 1)];
+  // 单下划线字段保留旧项目使用的完整前缀写法；双下划线字段不暴露完整内部名。
+  return name[separator + 1] === "_" ? [name.slice(separator + 1)] : [name, name.slice(separator + 1)];
 }
 
 function getPublicAttributeName(name: string): string {
-  return getAttributeAliases(name)[1] ?? name;
+  const separator = name.indexOf("_");
+
+  return separator <= 0 ? name : name.slice(separator + 1);
 }
 
 function normalizeAttributeName(name: string): string {

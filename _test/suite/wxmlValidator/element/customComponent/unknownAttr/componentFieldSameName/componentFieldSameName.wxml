@@ -3,5 +3,6 @@
 ② _subInline 绑定错误值 → 应报属性值不匹配-->
 <subInline
 	subInline="{{subGoods}}"
+	subInline__subInline="{{subGoods}}"
 	_subInline="{{自定义}}"
 ></subInline>

@@ -1,7 +1,7 @@
 import { assert, fileURLToPath, path, vscode } from "#deps";
 import { describe, it as test } from "mocha";
 import { ConfigurationTarget, Position, Range, Uri, window, workspace, WorkspaceEdit } from "vscode";
-import { verifyQuickFixAndFixAll } from "../../../../codeActionHelper.js";
+import { verifyQuickFixAndFixAll, withRestoredFixture } from "../../../../codeActionHelper.js";
 import { waitForDiagnostics, waitForStableDiagnostics } from "../../../../diagnosticHelper.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -16,18 +16,17 @@ describe("missingAttrTernary", () => {
         "_test/suite/wxmlValidator/element/customComponent/missingAttr/missingAttrTernary/missingAttrTernary.wxml",
       ),
     );
-    const document = await workspace.openTextDocument(uri);
-    await window.showTextDocument(document);
-    const diagnostics = await waitForStableDiagnostics(uri, 1);
-    const diagnostic = diagnostics.find((item) => item.message === "缺少属性: \"mode\"");
-    assert.ok(diagnostic);
-    assert.strictEqual(diagnostic.severity, vscode.DiagnosticSeverity.Error);
-    await verifyQuickFixAndFixAll(
-      uri,
-      diagnostic,
-      "添加属性 “mode”",
-      (current) => current.some((item) => item.message === "缺少属性: \"mode\""),
-    );
+    const hasMissing = (current: readonly vscode.Diagnostic[]): boolean =>
+      current.some((item) => item.message === "缺少属性: \"mode\"");
+    await withRestoredFixture(uri, hasMissing, async () => {
+      const document = await workspace.openTextDocument(uri);
+      await window.showTextDocument(document);
+      const diagnostics = await waitForStableDiagnostics(uri, 1);
+      const diagnostic = diagnostics.find((item) => item.message === "缺少属性: \"mode\"");
+      assert.ok(diagnostic);
+      assert.strictEqual(diagnostic.severity, vscode.DiagnosticSeverity.Error);
+      await verifyQuickFixAndFixAll(uri, diagnostic, "添加属性 “mode”", hasMissing);
+    });
   });
 
   test("Ternary 属性的条件变量应校验当前 WXML 作用域", async function() {

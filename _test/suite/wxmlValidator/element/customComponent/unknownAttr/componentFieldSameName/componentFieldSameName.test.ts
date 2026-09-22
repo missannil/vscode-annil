@@ -24,8 +24,11 @@ describe("componentFieldSameName", () => {
     const missing = diags.filter((d) => d.message.startsWith("缺少属性:"));
     const mismatch = diags.filter((d) => d.message.startsWith("属性 ") && d.message.includes("应绑定"));
     const invalidVariable = diags.filter((d) => d.message === `无效的变量: "自定义"`);
-    assert.strictEqual(unknown.length, 1);
-    assert.strictEqual(unknown[0].message, `未知属性: "subInline"`);
+    assert.strictEqual(unknown.length, 2);
+    assert.deepStrictEqual(
+      unknown.map((diagnostic) => diagnostic.message),
+      [`未知属性: "subInline"`, `未知属性: "subInline__subInline"`],
+    );
     assert.strictEqual(unknown[0].code, "annil.customComponent.unknownAttribute");
     assert.strictEqual(missing.length, 0);
     // Root 契约要求精确绑定 {{subGoods}}，绑定 {{自定义}} 必须报错
@@ -35,11 +38,16 @@ describe("componentFieldSameName", () => {
     assert.strictEqual(invalidVariable.length, 1);
     assert.strictEqual(invalidVariable[0].code, "annil.expression.invalidVariable");
 
-    const unknownLine = document.getText().split("\n").findIndex((line) => line.includes("subInline=\""));
+    const unknownLine = document.getText().split("\n").findIndex((line) => line.includes("\tsubInline=\""));
     const unknownStart = document.lineAt(unknownLine).text.indexOf("subInline");
     assert.strictEqual(unknown[0].range.start.line, unknownLine);
     assert.strictEqual(unknown[0].range.start.character, unknownStart);
     assert.strictEqual(unknown[0].range.end.character, unknownStart + "subInline".length);
+    const prefixedLine = document.getText().split("\n").findIndex((line) => line.includes("subInline__subInline=\""));
+    const prefixedStart = document.lineAt(prefixedLine).text.indexOf("subInline__subInline");
+    assert.strictEqual(unknown[1].range.start.line, prefixedLine);
+    assert.strictEqual(unknown[1].range.start.character, prefixedStart);
+    assert.strictEqual(unknown[1].range.end.character, prefixedStart + "subInline__subInline".length);
 
     const mismatchLine = document.getText().split("\n").findIndex((line) => line.includes("自定义"));
     const mismatchStart = document.lineAt(mismatchLine).text.indexOf("自定义");
