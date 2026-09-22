@@ -26,6 +26,13 @@ export function registerAnnilDefinitionProvider(context: vscode.ExtensionContext
       );
       if (customDefinition !== undefined) return customDefinition;
 
+      const customMemberDefinition = await getCustomComponentMemberDefinition(
+        document,
+        position,
+        componentInfo.customComponentInfoRecord,
+      );
+      if (customMemberDefinition !== undefined) return customMemberDefinition;
+
       const chunkDefinition = getChunkComponentDefinition(document, position, componentInfo.chunkComponentInfoRecord);
       if (chunkDefinition !== undefined) return chunkDefinition;
 
@@ -34,6 +41,85 @@ export function registerAnnilDefinitionProvider(context: vscode.ExtensionContext
   });
 
   context.subscriptions.push(provider);
+}
+
+// eslint-disable-next-line complexity
+async function getCustomComponentMemberDefinition(
+  document: vscode.TextDocument,
+  position: vscode.Position,
+  componentInfoRecord: CustomComponentInfoRecord,
+): Promise<vscode.Location | undefined> {
+  const wordRange = document.getWordRangeAtPosition(position);
+  if (wordRange === undefined) return undefined;
+
+  const word = document.getText(wordRange);
+  for (const componentInfo of Object.values(componentInfoRecord)) {
+    if (componentInfo?.fsPath === undefined) continue;
+
+    for (const [name, value] of Object.entries(componentInfo.configInfo)) {
+      const memberName = value.type === "Self" ? value.value : value.type === "Events" ? value.value : undefined;
+      if (memberName !== word && name !== word) continue;
+
+      const definition = await findCustomComponentMemberDefinition(componentInfo.fsPath, memberName ?? name);
+      if (definition !== undefined) return definition;
+    }
+  }
+
+  return undefined;
+}
+
+async function findCustomComponentMemberDefinition(
+  fsPath: string,
+  memberName: string,
+): Promise<vscode.Location | undefined> {
+  const tsDocument = await vscode.workspace.openTextDocument(vscode.Uri.file(fsPath));
+  const ast = parse(tsDocument.getText(), { sourceType: "module", plugins: ["typescript"] });
+  let definition: vscode.Location | undefined;
+
+  traverse(ast, {
+    // eslint-disable-next-line complexity
+    VariableDeclarator(variablePath) {
+      if (definition !== undefined) return;
+
+      const init = variablePath.node.init;
+      if (!isCallExpression(init) || !isCallExpression(init.callee)) return;
+      const callee = init.callee.callee;
+      if (!isIdentifier(callee) || callee.name !== "CustomComponent") return;
+
+      const config = init.arguments[0];
+      if (!isObjectExpression(config)) return;
+
+      for (const field of config.properties) {
+        if (!isObjectProperty(field) || !isIdentifier(field.key)) continue;
+        if (
+          ![
+            "data",
+            "computed",
+            "store",
+            "events",
+          ].includes(field.key.name) || !isObjectExpression(field.value)
+        ) continue;
+
+        for (const member of field.value.properties) {
+          const name = isObjectProperty(member)
+            ? getObjectMemberName(member.key)
+            : isObjectMethod(member)
+            ? getObjectMemberName(member.key)
+            : undefined;
+          const loc = member.loc;
+          if (name !== memberName || loc === null || loc === undefined) continue;
+          definition = new vscode.Location(
+            vscode.Uri.file(fsPath),
+            new vscode.Position(Math.max(loc.start.line - 1, 0), loc.start.column),
+          );
+
+          return;
+        }
+      }
+    },
+  });
+
+  return definition;
 }
 
 /** 返回光标所在 WXML 表达式的数据字段声明。 */

@@ -41,7 +41,31 @@ describe("CustomComponent 和 ChunkComponent 声明跳转", () => {
     assert.ok(Array.isArray(definitions));
     assert.strictEqual(definitions.length, 1);
     assert.strictEqual(definitions[0].uri.fsPath, tsPath);
-    assert.strictEqual(definitions[0].range.start.line, 10);
+    assert.strictEqual(definitions[0].range.start.line, 16);
+  });
+
+  test("CustomComponent data 字段跳转到其 TS 定义", async () => {
+    const definitions = await getDefinitionAt("subInline__runOnce");
+    assert.ok(Array.isArray(definitions));
+    assert.strictEqual(definitions.length, 1);
+    assert.strictEqual(definitions[0].uri.fsPath, tsPath);
+    assert.strictEqual(definitions[0].range.start.line, 13);
+  });
+
+  test("CustomComponent computed 字段跳转到其 TS 定义", async () => {
+    const definitions = await getDefinitionAt("subInline_isReady");
+    assert.ok(Array.isArray(definitions));
+    assert.strictEqual(definitions.length, 1);
+    assert.strictEqual(definitions[0].uri.fsPath, tsPath);
+    assert.strictEqual(definitions[0].range.start.line, 16);
+  });
+
+  test("CustomComponent event 方法跳转到其 TS 定义", async () => {
+    const definitions = await getDefinitionAt("subInline_changeIndex");
+    assert.ok(Array.isArray(definitions));
+    assert.strictEqual(definitions.length, 1);
+    assert.strictEqual(definitions[0].uri.fsPath, tsPath);
+    assert.strictEqual(definitions[0].range.start.line, 22);
   });
 
   test("ChunkComponent 的 id 值跳转到其 TS 声明", async () => {
@@ -49,7 +73,7 @@ describe("CustomComponent 和 ChunkComponent 声明跳转", () => {
     assert.ok(Array.isArray(definitions));
     assert.strictEqual(definitions.length, 1);
     assert.strictEqual(definitions[0].uri.fsPath, tsPath);
-    assert.strictEqual(definitions[0].range.start.line, 14);
+    assert.strictEqual(definitions[0].range.start.line, 29);
   });
 
   test("外部 CustomComponent 标签跳转到独立 TS 文件的声明", async () => {

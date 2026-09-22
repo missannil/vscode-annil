@@ -9,6 +9,21 @@ const rootComponent = RootComponent()({
 export type Root = typeof rootComponent;
 
 const subInline = CustomComponent<Root, { properties: { subInline_items: boolean } }>()({
+  data: {
+    // @ts-expect-error 测试运行时 AST 收集和定义跳转。
+    subInline__runOnce: false,
+  },
+  computed: {
+    subInline_isReady() {
+      return true;
+    },
+  },
+  events: {
+    // @ts-expect-error 测试运行时 AST 收集和定义跳转。
+    subInline_changeIndex() {
+      return undefined;
+    },
+  },
   inherit: { subInline_items: "propRequiredBool" },
 });
 

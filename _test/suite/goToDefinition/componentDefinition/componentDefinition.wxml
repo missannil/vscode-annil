@@ -1,8 +1,15 @@
+<block wx:if="{{subInline_isReady}}">
+	<subInline
+		_runOnce="{{subInline__runOnce}}"
+		bind:changeIndex="subInline_changeIndex"
+		subInline_items="{{propRequiredBool}}"
+	/>
+</block>
 <subInline subInline_items="{{propRequiredBool}}" />
 <externalComp value="{{propRequiredBool}}" />
 <view
-  id="itemChunk"
-  data-value="{{label}}"
+	id="itemChunk"
+	data-value="{{label}}"
 ></view>
 <view id="externalChunk"></view>
 <view id="otherId"></view>
