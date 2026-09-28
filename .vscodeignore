@@ -1,14 +1,13 @@
 .vscode/**
 .vscode-test/**
 .husky/**
-src/**
-test/**
 _src/**
 _test/**
 miniTest/**
 scripts/**
 xxx/**
 .github/**
+description.md
 esbuild.config.js
 eslint.config.js
 pnpm-lock.yaml

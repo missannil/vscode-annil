@@ -1,8 +1,0 @@
-<view
-	id="chunk"
-	data-id="{{xxx}}"
-	compId="{{xxx}}"
-	class="ddd"
->{{num}}</view>
-
-<!-- annil disable line -->

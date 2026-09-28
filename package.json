@@ -1,9 +1,17 @@
 {
   "name": "vscode-annil",
   "publisher": "missannil",
-  "displayName": "annil",
-  "description": "微信小程序原生插件——`annil`的vscode拓展",
+  "displayName": "Annil",
+  "description": "为 Annil 微信小程序提供组件诊断、快速修复、定义跳转与代码生成",
   "version": "0.10.23",
+  "license": "Apache-2.0",
+  "keywords": [
+    "annil",
+    "微信小程序",
+    "WXML",
+    "Mini Program",
+    "linter"
+  ],
   "engines": {
     "vscode": "^1.123.0"
   },
@@ -11,9 +19,7 @@
     "type": "git",
     "url": "https://github.com/missannil/vscode-annil"
   },
-  "categories": [
-    "Other"
-  ],
+  "categories": ["Programming Languages"],
   "activationEvents": [
     "onStartupFinished"
   ],
@@ -47,10 +53,6 @@
         "title": "检测所有组件的错误"
       },
       {
-        "command": "commentConsole.toggleConsoleComments",
-        "title": "Toggle Console Comments"
-      },
-      {
         "command": "annil.createComponent",
         "title": "新建自定义组件"
       },
@@ -81,11 +83,6 @@
         "when": "editorTextFocus"
       },
       {
-        "command": "commentConsole.toggleConsoleComments",
-        "key": "ctrl+q",
-        "when": "editorTextFocus"
-      },
-      {
         "command": "annil.insertDefaultSnippet",
         "key": "ctrl+r ctrl+i",
         "mac": "cmd+r cmd+i",
@@ -101,14 +98,6 @@
     "configuration": {
       "title": "annil",
       "properties": {
-        "annil.ignoreFields": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "default": [],
-          "description": "忽略检查的字段"
-        },
         "annil.innerDataPrefix": {
           "type": "string",
           "default": "_",
@@ -181,7 +170,7 @@
   },
   "scripts": {
     "prepare": "husky",
-    "clean": "rm -rf ./out && find ./src ./_src ./_test -type f \\( -name '*.d.ts' -o -name '*.js' \\) -delete",
+    "clean": "rm -rf ./out && find ./_src ./_test -type f \\( -name '*.d.ts' -o -name '*.js' \\) -delete",
     "build": "node esbuild.config.js",
     "build:test": "tsc --pretty false",
     "typecheck": "tsc --noEmit",

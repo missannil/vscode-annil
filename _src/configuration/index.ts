@@ -3,9 +3,6 @@ import { vscode } from "#deps";
  * 插件配置模块
  */
 class Configuration {
-  #defualtIgnoreFields: string[] = ["data-"];
-  #userIgnoreFields!: string[];
-  #ignoreFields!: string[];
   #ignoreTags!: string[];
   #validDatas!: string[];
   #innerDataPrefix = "_";
@@ -22,10 +19,6 @@ class Configuration {
     return this.#innerDataPrefix;
   }
   #allowUnknownAttributes!: string[];
-  private updateIgnoreFields(): void {
-    this.#userIgnoreFields = vscode.workspace.getConfiguration("annil").get("ignoreFields") ?? [];
-    this.#ignoreFields = [...this.#defualtIgnoreFields, ...this.#userIgnoreFields];
-  }
   private updateIgnoreTags(): void {
     this.#ignoreTags = vscode.workspace.getConfiguration("annil").get<string[]>("ignoreTags") ?? [];
   }
@@ -45,14 +38,8 @@ class Configuration {
       this.#allowUnknownAttributes = [];
     }
   }
-  public get ignoreFields(): string[] {
-    return this.#ignoreFields;
-  }
   public get allowUnknownAttributes(): string[] {
     return this.#allowUnknownAttributes;
-  }
-  public isIgnoreFields(attrName: string): boolean {
-    return this.ignoreFields.includes(attrName);
   }
   public isAllowedAttribute(attrName: string): boolean {
     // `data-*` 是小程序/WXML 的通用透传属性，不属于具体组件契约。
@@ -64,7 +51,6 @@ class Configuration {
     const configChangeListener = vscode.workspace.onDidChangeConfiguration(event => {
       if (event.affectsConfiguration("annil")) {
         // 处理配置变化
-        this.updateIgnoreFields();
         this.updateIgnoreTags();
         this.updateAllowUnknownAttributes();
         this.updateValidDatas();
@@ -78,7 +64,6 @@ class Configuration {
   public constructor() {}
   public init(context: vscode.ExtensionContext): void {
     this.ondidChangeConfiguration(context);
-    this.updateIgnoreFields();
     this.updateIgnoreTags();
     this.updateAllowUnknownAttributes();
     this.updateValidDatas();

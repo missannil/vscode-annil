@@ -1,4 +1,0 @@
-<view
-	id="chunk"
-	class="ddd"
->{{outSideChunk}} {{num1}}</view>

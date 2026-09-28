@@ -11,8 +11,6 @@ export default defineConfig(
       "**/*.mjs",
       "**/*.d.ts",
       "out/**",
-      "src/**",
-      "test/**",
     ],
   },
   // 基础配置

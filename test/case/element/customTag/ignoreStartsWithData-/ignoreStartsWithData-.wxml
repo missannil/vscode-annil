@@ -1,9 +1,0 @@
-<!-- data-开头的属性忽略检查 -->
-<subA
-	numA="{{subA_numA}}"
-	userList="{{subA_userList}}"
-	cid="{{rootData}}"
-	data-id="{{sffffubA}}"
-	compId="{{subA}}"
-	bind:eventA="subA_eventA"
-/>

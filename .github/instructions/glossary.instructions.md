@@ -5,7 +5,7 @@ description: "Use when changing Annil RootComponent, CustomComponent, ChunkCompo
 # Annil 核心语义
 
 - 当前类型和字段以 `_src/core/types/TsFileInfo.ts` 为准，不在说明中复制类型定义。
-- 旧代码中的 `SubComponent` 对应当前 `CustomComponent`；新代码统一使用 `CustomComponent`。
+- 组件 API 和文档统一使用 `CustomComponent` 表示自定义组件，不使用旧称 `SubComponent`。
 - `CustomComponentInfoRecord` 的 key 是 TS 变量名；`configInfo` 只用于该自定义组件的属性契约，不能并入普通 WXML 表达式的有效变量集合。
 - `ChunkComponentInfoRecord` 的 key 是 TS 变量名。Chunk 仅由“原生标签的静态 `id` 精确等于该变量名”识别；不要按标签名或泛型字符串识别。
 - 普通表达式作用域由 Root 数据、配置数据、当前 `wx:for` 变量和外层 Chunk 数据组成。
