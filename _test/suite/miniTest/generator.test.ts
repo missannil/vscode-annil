@@ -24,6 +24,7 @@ describe("miniTest 代码生成", () => {
       { outputPath: "miniTest/components", generatedAttributes: ["class", "style"] },
     );
 
+    assert.match(content, /^# WXML: file:\/\/\/workspace\/components\/card\/card\.wxml$/m);
     assert.match(content, /class CardComponent\(Common\):/);
     assert.match(content, /def getClass\(self\) -> str:/);
     assert.match(content, /def tapCard\(self, count: int = 1\) -> None:/);

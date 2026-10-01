@@ -114,7 +114,7 @@ export async function generatePython(wxmlPath: string, wxmlText: string, options
       const componentRoot = component?.rootTag ?? tag;
       customImports.add(`from miniTest.components.${moduleName} import ${importedName}, ${importedName}Info`);
       const customId = info.element.attribs.cid ?? moduleName;
-      const method = `get${pascal(tag)}Component`;
+      const method = `get${pascal(tag)}ComponentInfo`;
       const type = isLoop(info.scope)
         ? `List[${importedName}Info]`
         : isConditional(info.scope)
@@ -240,6 +240,7 @@ export async function generatePython(wxmlPath: string, wxmlText: string, options
   }
 
   return [
+    `# WXML: ${vscode.Uri.file(wxmlPath).toString()}`,
     "from typing import TypedDict, List",
     "from miniTest.common import Common, BaseElement, DiffConfig",
     ...customImports,

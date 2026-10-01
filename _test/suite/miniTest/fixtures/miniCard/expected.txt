@@ -1,3 +1,4 @@
+# WXML: <WXML_FILE_URI>
 from typing import TypedDict, List
 from miniTest.common import Common, BaseElement, DiffConfig
 from miniTest.components.subInline import SubInlineComponent, SubInlineComponentInfo
@@ -48,7 +49,7 @@ class MiniCardComponent(Common):
         return [element.attribute("data-index")[0] for element in self.getElementsOfItem()]
     def getInnerTextOfItem(self) -> List[str]:
         return [element.inner_text for element in self.getElementsOfItem()]
-    def getSubInlineComponent(self, cid: str) -> SubInlineComponentInfo | None:
+    def getSubInlineComponentInfo(self, cid: str) -> SubInlineComponentInfo | None:
         try:
             return SubInlineComponent(self.rootElement.get_element(f"scroll-view[id$='{cid}']")).getComponentInfo()
         except Exception:
@@ -71,7 +72,7 @@ class MiniCardComponent(Common):
             "item_data-indexList": self.getDataIndexOfItem(),
             "item_innerTextList": self.getInnerTextOfItem(),
             "customComponents": {
-            "sub-inline": self.getSubInlineComponent("inline"),
+            "sub-inline": self.getSubInlineComponentInfo("inline"),
             },
         }
     def assertComponentInfo(self, expectedInfo: PartialMiniCardComponentInfo, diffConfig: DiffConfig | None = None) -> None:

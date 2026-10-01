@@ -30,6 +30,6 @@ describe("miniTest 命令", () => {
     assert.strictEqual(fs.existsSync(generatedPath), true);
     const generated = fs.readFileSync(generatedPath, "utf8");
     const expected = fs.readFileSync(expectedPath, "utf8");
-    assert.strictEqual(generated, expected);
+    assert.strictEqual(generated.replace(vscode.Uri.file(wxmlPath).toString(), "<WXML_FILE_URI>"), expected);
   });
 });
