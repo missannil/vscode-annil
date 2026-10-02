@@ -24,10 +24,24 @@ describe("miniTest 命令", () => {
   test("通过真实 WXML 组件触发命令并生成预期 Python 包装类", async () => {
     const document = await vscode.workspace.openTextDocument(vscode.Uri.file(wxmlPath));
     await vscode.window.showTextDocument(document);
+    let formatterInvoked = false;
+    const formatter = vscode.languages.registerDocumentFormattingEditProvider({ language: "python" }, {
+      provideDocumentFormattingEdits: formattedDocument => {
+        formatterInvoked = formattedDocument.uri.fsPath === generatedPath;
 
-    await vscode.commands.executeCommand("annil.generateMiniTestClass");
+        return [];
+      },
+    });
+
+    try {
+      await vscode.commands.executeCommand("annil.generateMiniTestClass");
+    } finally {
+      formatter.dispose();
+    }
 
     assert.strictEqual(fs.existsSync(generatedPath), true);
+    assert.strictEqual(vscode.window.activeTextEditor?.document.uri.fsPath, generatedPath);
+    assert.strictEqual(formatterInvoked, true);
     const generated = fs.readFileSync(generatedPath, "utf8");
     const expected = fs.readFileSync(expectedPath, "utf8");
     assert.strictEqual(generated.replace(vscode.Uri.file(wxmlPath).toString(), "<WXML_FILE_URI>"), expected);

@@ -1,0 +1,7 @@
+<view
+	id="${{index}}_customBtn"
+	catch:tap="customBtn_tap"
+>
+	<text>{{customBtn_label}}</text>
+</view>
+<text>{{customBtn_label}}</text>

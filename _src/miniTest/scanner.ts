@@ -1,5 +1,6 @@
 import { parseDocument } from "#deps";
 import type * as Domhandler from "domhandler";
+import { resolveChunkComponentId } from "../core/resolveChunkComponentId.js";
 import { nativeComponents } from "./nativeComponents.js";
 import type { ScopeType, TagInfo } from "./types.js";
 
@@ -32,6 +33,7 @@ function walk(
   result: TagInfo[],
   root: { value: boolean },
   attributes: readonly string[],
+  chunkMarkers: ReadonlySet<string>,
 ): void {
   for (const child of nodes) {
     if (child.type !== "tag") continue;
@@ -40,24 +42,29 @@ function walk(
       const nextScope = [...scope];
       if (isConditional(node)) nextScope.push("wxIf");
       if ("wx:for" in node.attribs) nextScope.push("wxFor");
-      walk(node.children, nextScope, result, root, attributes);
+      walk(node.children, nextScope, result, root, attributes, chunkMarkers);
       continue;
     }
     const isCustom = !nativeComponents.has(node.tagName);
-    if (isCustom || shouldKeep(node, attributes)) {
+    const isChunk = !isCustom && resolveChunkComponentId(node.attribs.id, chunkMarkers) !== undefined;
+    if (isCustom || isChunk || shouldKeep(node, attributes)) {
       result.push({ element: node, isRoot: root.value, scope: [...scope], isCustom, hasInnerText: hasText(node) });
       root.value = false;
     }
 
-    walk(node.children, scope, result, root, attributes);
+    walk(node.children, scope, result, root, attributes, chunkMarkers);
   }
 }
 
-export function scanWxml(text: string, generatedAttributes: readonly string[]): TagInfo[] {
+export function scanWxml(
+  text: string,
+  generatedAttributes: readonly string[],
+  chunkMarkers: ReadonlySet<string> = new Set(),
+): TagInfo[] {
   const document = parseDocument(text, { xmlMode: true });
   const result: TagInfo[] = [];
 
-  walk(document.childNodes, [], result, { value: true }, generatedAttributes);
+  walk(document.childNodes, [], result, { value: true }, generatedAttributes, chunkMarkers);
 
   return result;
 }

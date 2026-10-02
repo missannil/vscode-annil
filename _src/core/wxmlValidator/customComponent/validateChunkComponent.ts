@@ -1,5 +1,6 @@
 import { type Domhandler, vscode } from "#deps";
-import type { ChunkComponentInfo, ChunkComponentInfoRecord, TsFileInfo } from "../../types/TsFileInfo.js";
+import { resolveChunkComponentId } from "../../resolveChunkComponentId.js";
+import type { ChunkComponentInfo, TsFileInfo } from "../../types/TsFileInfo.js";
 import { findOpeningTagAttributeValueRange } from "../element/openingTag.js";
 import { validateAttributeValues } from "../expression/validateMustache.js";
 
@@ -7,7 +8,7 @@ import { validateAttributeValues } from "../expression/validateMustache.js";
  * 校验 ChunkComponent 元素（原生标签 + id 命中 chunkComponentInfoRecord）。
  *
  * Chunk 不是一种新标签类型，而是给原生元素附加局部数据/事件作用域。
- * 识别方式：`<view id="chunkA">` 中 `id` 匹配 TS 中 ChunkComponent 的变量名。
+ * 识别方式：取 `id` 最后一个 `_` 后的字段匹配 TS 中 ChunkComponent 的变量名；没有 `_` 时使用整个 ID。
  *
  * 校验项：
  *   - 属性值中的 mustache 变量应在 chunk 自身 dataList + rootData 中
@@ -60,12 +61,9 @@ export function validateChunkComponent(
  */
 export function resolveChunkId(
   node: Domhandler.Element,
-  chunkRecord: ChunkComponentInfoRecord,
+  chunkNames: ReadonlySet<string>,
 ): string | undefined {
-  const id = node.attribs.id;
-  if (id === undefined || id === "") return undefined;
-
-  return chunkRecord[id] !== undefined ? id : undefined;
+  return resolveChunkComponentId(node.attribs.id, chunkNames);
 }
 
 function isEventAttr(name: string): boolean {

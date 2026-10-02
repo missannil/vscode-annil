@@ -19,6 +19,12 @@
 
 ## 已发布历史
 
+### 0.10.25
+
+- 修正 ChunkComponent ID 识别：取 ID 最后一个 `_` 后的字段匹配配置变量名，并统一用于 WXML 事件/作用域校验、定义跳转和 miniTest 生成。
+- 增加 Chunk 宿主 `bind:*` / `catch:*` 事件名的定义跳转，可跳转到对应 TS `events` 配置。
+- 修正 miniTest 对 `usingComponents` 绝对路径的解析；Python 导入和节点定位使用实际组件，方法名与结果键保留 WXML 标签别名。
+
 ### 0.1.0
 
 修复 0.0.1 中带 `_catch` 后缀的事件添加属性错误。

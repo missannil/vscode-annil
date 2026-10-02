@@ -1,7 +1,14 @@
 # WXML: <WXML_FILE_URI>
 from typing import TypedDict, List
 from miniTest.common import Common, BaseElement, DiffConfig
-from miniTest.components.subInline import SubInlineComponent, SubInlineComponentInfo
+from miniTest.components.subInline import SubInlineComponent, SubInlineComponentInfo, PartialSubInlineComponentInfo
+
+CustomComponentInfo = TypedDict("CustomComponentInfo", {
+        "sub-inline": SubInlineComponentInfo | None,
+})
+PartialCustomComponentInfo = TypedDict("PartialCustomComponentInfo", {
+        "sub-inline": PartialSubInlineComponentInfo | None,
+}, total=False)
 
 MiniCardComponentInfo = TypedDict("MiniCardComponentInfo", {
         "miniCard_class": str,
@@ -10,7 +17,7 @@ MiniCardComponentInfo = TypedDict("MiniCardComponentInfo", {
         "item_classList": List[str],
         "item_data-indexList": List[str],
         "item_innerTextList": List[str],
-        "customComponents": dict,
+        "customComponents": CustomComponentInfo,
 })
 PartialMiniCardComponentInfo = TypedDict("PartialMiniCardComponentInfo", {
         "miniCard_class": str,
@@ -19,7 +26,7 @@ PartialMiniCardComponentInfo = TypedDict("PartialMiniCardComponentInfo", {
         "item_classList": List[str],
         "item_data-indexList": List[str],
         "item_innerTextList": List[str],
-        "customComponents": dict,
+        "customComponents": PartialCustomComponentInfo,
 }, total=False)
 
 class MiniCardComponent(Common):

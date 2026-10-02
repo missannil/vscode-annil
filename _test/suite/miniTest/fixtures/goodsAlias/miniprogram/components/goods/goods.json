@@ -1,0 +1,6 @@
+{
+  "component": true,
+  "usingComponents": {
+    "goodsImage": "/components/Himage/Himage"
+  }
+}

@@ -1,5 +1,6 @@
 import { type Domhandler, vscode } from "#deps";
 import { configuration } from "../../configuration/index.js";
+import { resolveChunkComponentId } from "../resolveChunkComponentId.js";
 import type { TsFileInfo } from "../types/TsFileInfo.js";
 import { checkAnnilCommentNode } from "./comment/checkAnnilCommentNode.js";
 import { WxmlValidationContext } from "./context.js";
@@ -44,6 +45,11 @@ export function checkWxml(
   const validNames = new Set([...tsFileInfo.rootComponentInfo.dataList, ...validDatas]);
   const context = new WxmlValidationContext(textlines);
   const existingIds = new Set<string>();
+  const chunkNames = new Set(
+    Object.entries(tsFileInfo.chunkComponentInfoRecord)
+      .filter(([, info]) => info !== undefined)
+      .map(([name]) => name),
+  );
 
   walkWxmlNodeList(wxmlDocument.children, context, {
     onEnterNodeList(currentContext) {
@@ -71,8 +77,8 @@ export function checkWxml(
         node,
         startLine,
         currentContext,
-        getConditionValidNames(node, validNames, currentContext, tsFileInfo),
-        getConditionBooleanNames(node, currentContext, tsFileInfo),
+        getConditionValidNames(node, validNames, currentContext, tsFileInfo, chunkNames),
+        getConditionBooleanNames(node, currentContext, tsFileInfo, chunkNames),
         node.startIndex ?? undefined,
       );
 
@@ -127,7 +133,7 @@ export function checkWxml(
       validateWxForAttributes(node, startLine, currentContext, tsFileInfo);
 
       // ChunkComponent：原生元素 + id 命中 chunkComponentInfoRecord
-      const chunkId = resolveChunkId(node, tsFileInfo.chunkComponentInfoRecord);
+      const chunkId = resolveChunkId(node, chunkNames);
       if (chunkId !== undefined) {
         currentContext.pushChunkMark(chunkId);
         validateChunkComponent(
@@ -205,7 +211,7 @@ export function checkWxml(
         currentContext.popWxForScope();
       }
       // 离开 ChunkComponent 作用域
-      if (node.attribs.id !== undefined && tsFileInfo.chunkComponentInfoRecord[node.attribs.id] !== undefined) {
+      if (resolveChunkComponentId(node.attribs.id, chunkNames) !== undefined) {
         currentContext.popChunkMark();
       }
 
@@ -319,6 +325,7 @@ function getConditionValidNames(
   baseNames: ReadonlySet<string>,
   context: WxmlValidationContext,
   tsFileInfo: TsFileInfo,
+  chunkNames: ReadonlySet<string>,
 ): Set<string> {
   const validNames = getEffectiveValidNames(baseNames, context, tsFileInfo);
   for (const componentInfo of Object.values(tsFileInfo.customComponentInfoRecord)) {
@@ -333,7 +340,7 @@ function getConditionValidNames(
       }
     }
   }
-  for (const componentInfo of getDirectChunkComponentInfos(node, tsFileInfo)) {
+  for (const componentInfo of getDirectChunkComponentInfos(node, tsFileInfo, chunkNames)) {
     for (const name of componentInfo.dataList) validNames.add(name);
   }
 
@@ -345,12 +352,13 @@ function getConditionBooleanNames(
   node: Domhandler.Element,
   context: WxmlValidationContext,
   tsFileInfo: TsFileInfo,
+  chunkNames: ReadonlySet<string>,
 ): Set<string> {
   const booleanNames = getEffectiveBooleanNames(context, tsFileInfo);
   for (const componentInfo of getDirectCustomComponentInfos(node, tsFileInfo)) {
     for (const name of componentInfo.boolTypeDatas) booleanNames.add(name);
   }
-  for (const componentInfo of getDirectChunkComponentInfos(node, tsFileInfo)) {
+  for (const componentInfo of getDirectChunkComponentInfos(node, tsFileInfo, chunkNames)) {
     for (const name of componentInfo.boolTypeDatas) booleanNames.add(name);
   }
 
@@ -376,13 +384,14 @@ function getDirectCustomComponentInfos(
 function getDirectChunkComponentInfos(
   node: Domhandler.Element,
   tsFileInfo: TsFileInfo,
+  chunkNames: ReadonlySet<string>,
 ): NonNullable<TsFileInfo["chunkComponentInfoRecord"][string]>[] {
   if (node.name !== "block") return [];
 
   return node.children.flatMap((child) => {
     if (child.type !== "tag") return [];
-    const id = child.attribs.id;
-    const info = id === undefined ? undefined : tsFileInfo.chunkComponentInfoRecord[id];
+    const chunkId = resolveChunkComponentId(child.attribs.id, chunkNames);
+    const info = chunkId === undefined ? undefined : tsFileInfo.chunkComponentInfoRecord[chunkId];
 
     return info === undefined ? [] : [info];
   });

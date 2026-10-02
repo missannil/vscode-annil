@@ -1,0 +1,11 @@
+<view
+	id="root"
+	class="root"
+>
+	<view id="row_item_chunkInline">
+		<text
+			id="title"
+			class="title"
+		>Title</text>
+	</view>
+</view>

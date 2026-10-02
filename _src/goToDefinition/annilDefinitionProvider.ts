@@ -3,6 +3,7 @@ import { parse } from "@babel/parser";
 import traverse from "@babel/traverse";
 import { isCallExpression, isIdentifier, isObjectExpression, isObjectMethod, isObjectProperty } from "@babel/types";
 import { tsParser } from "../core/fileManager/tsParser.js";
+import { resolveChunkComponentId } from "../core/resolveChunkComponentId.js";
 import type {
   ChunkComponentInfoRecord,
   CustomComponentInfoRecord,
@@ -32,6 +33,13 @@ export function registerAnnilDefinitionProvider(context: vscode.ExtensionContext
         componentInfo.customComponentInfoRecord,
       );
       if (customMemberDefinition !== undefined) return customMemberDefinition;
+
+      const chunkEventDefinition = await getChunkEventDefinition(
+        document,
+        position,
+        componentInfo.chunkComponentInfoRecord,
+      );
+      if (chunkEventDefinition !== undefined) return chunkEventDefinition;
 
       const chunkDefinition = getChunkComponentDefinition(document, position, componentInfo.chunkComponentInfoRecord);
       if (chunkDefinition !== undefined) return chunkDefinition;
@@ -289,20 +297,122 @@ function getChunkComponentDefinition(
   position: vscode.Position,
   componentInfoRecord: ChunkComponentInfoRecord,
 ): vscode.Location | undefined {
-  const id = getStaticIdAtPosition(document, position);
-  if (id === undefined) return undefined;
+  const id = getIdAttributeValueAtPosition(document, position);
+  const chunkId = resolveChunkComponentId(
+    id,
+    new Set(Object.keys(componentInfoRecord).filter(name => componentInfoRecord[name] !== undefined)),
+  );
+  if (chunkId === undefined) return undefined;
 
-  const componentInfo = componentInfoRecord[id];
+  const componentInfo = componentInfoRecord[chunkId];
 
   return componentInfo === undefined ? undefined : createLocation(componentInfo.fsPath, componentInfo.line);
+}
+
+async function getChunkEventDefinition(
+  document: vscode.TextDocument,
+  position: vscode.Position,
+  componentInfoRecord: ChunkComponentInfoRecord,
+): Promise<vscode.Location | undefined> {
+  const eventAttribute = getEventAttributeAtPosition(document, position);
+  if (eventAttribute === undefined) return undefined;
+
+  const chunkId = resolveChunkComponentId(
+    getIdFromOpeningTag(eventAttribute.tagText),
+    new Set(Object.keys(componentInfoRecord).filter(name => componentInfoRecord[name] !== undefined)),
+  );
+  if (chunkId === undefined) return undefined;
+
+  const chunkInfo = componentInfoRecord[chunkId];
+  if (chunkInfo?.fsPath === undefined || !chunkInfo.events.includes(eventAttribute.eventName)) return undefined;
+
+  return findChunkEventDefinition(chunkInfo.fsPath, chunkId, eventAttribute.eventName);
+}
+
+type EventAttributeAtPosition = { tagText: string; eventName: string };
+
+function getEventAttributeAtPosition(
+  document: vscode.TextDocument,
+  position: vscode.Position,
+): EventAttributeAtPosition | undefined {
+  const text = document.getText();
+  const offset = document.offsetAt(position);
+  const tagStart = text.lastIndexOf("<", offset);
+  const tagEnd = text.indexOf(">", offset);
+  if (tagStart < 0 || tagEnd < 0 || tagStart > offset) return undefined;
+
+  const tagText = text.slice(tagStart, tagEnd + 1);
+  const eventPattern = /\b(?:bind|catch):[^\s=]+\s*=\s*(["'])(.*?)\1/g;
+  for (const match of tagText.matchAll(eventPattern)) {
+    const eventName = match[2];
+    if (eventName === undefined) continue;
+
+    const valueStart = tagStart + (match.index ?? 0) + match[0].lastIndexOf(eventName);
+    const valueEnd = valueStart + eventName.length;
+    if (offset >= valueStart && offset <= valueEnd) return { tagText, eventName };
+  }
+
+  return undefined;
+}
+
+function getIdFromOpeningTag(tagText: string): string | undefined {
+  const idMatch = /\bid\s*=\s*(["'])(.*?)\1/.exec(tagText);
+
+  return idMatch?.[2];
+}
+
+async function findChunkEventDefinition(
+  fsPath: string,
+  chunkName: string,
+  eventName: string,
+): Promise<vscode.Location | undefined> {
+  const tsDocument = await vscode.workspace.openTextDocument(vscode.Uri.file(fsPath));
+  const ast = parse(tsDocument.getText(), { sourceType: "module", plugins: ["typescript"] });
+  let definition: vscode.Location | undefined;
+
+  traverse(ast, {
+    // eslint-disable-next-line complexity
+    VariableDeclarator(variablePath) {
+      if (definition !== undefined || !isIdentifier(variablePath.node.id, { name: chunkName })) return;
+
+      const init = variablePath.node.init;
+      if (!isCallExpression(init) || !isCallExpression(init.callee)) return;
+      const callee = init.callee.callee;
+      if (!isIdentifier(callee, { name: "ChunkComponent" })) return;
+
+      const config = init.arguments[0];
+      if (!isObjectExpression(config)) return;
+      const eventsField = config.properties.find(
+        field => isObjectProperty(field) && getObjectMemberName(field.key) === "events",
+      );
+      if (!isObjectProperty(eventsField) || !isObjectExpression(eventsField.value)) return;
+
+      for (const member of eventsField.value.properties) {
+        const name = isObjectProperty(member) || isObjectMethod(member)
+          ? getObjectMemberName(member.key)
+          : undefined;
+        const loc = member.loc;
+        if (name !== eventName || loc == null) continue;
+
+        definition = new vscode.Location(
+          vscode.Uri.file(fsPath),
+          new vscode.Position(Math.max(loc.start.line - 1, 0), loc.start.column),
+        );
+
+        return;
+      }
+    },
+  });
+
+  return definition;
 }
 
 function createLocation(fsPath: string, line: number): vscode.Location {
   return new vscode.Location(vscode.Uri.file(fsPath), new vscode.Position(Math.max(line - 1, 0), 0));
 }
 
-/** 返回光标所在 opening tag 的静态 id 值；动态 id 和其他属性值不参与跳转。 */
-function getStaticIdAtPosition(
+/** 返回光标所在 opening tag 的 id 属性原始值；后续由 Chunk 标记解析器处理尾段。 */
+function getIdAttributeValueAtPosition(
   document: vscode.TextDocument,
   position: vscode.Position,
 ): string | undefined {

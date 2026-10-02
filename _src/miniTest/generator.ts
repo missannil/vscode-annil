@@ -1,4 +1,6 @@
 import { fs, path, vscode } from "#deps";
+import { tsParser } from "../core/fileManager/tsParser.js";
+import { collectExternalComponentInfo } from "../core/tsAnalyzer/collectExternalSubComponentSources.js";
 import { scanWxml } from "./scanner.js";
 import type { MiniTestOptions, ScopeType, TagInfo } from "./types.js";
 
@@ -28,7 +30,60 @@ function attributeMethod(attribute: string): string {
   return attribute.split("-").map(pascal).join("");
 }
 
+async function getChunkMarkers(wxmlPath: string): Promise<ReadonlySet<string>> {
+  const tsPath = wxmlPath.replace(/\.wxml$/, ".ts");
+  if (!fs.existsSync(tsPath)) return new Set();
+
+  const tsInfo = await tsParser.tsParse(vscode.Uri.file(tsPath));
+  const componentInfo = await collectExternalComponentInfo(
+    tsPath,
+    tsInfo,
+    fsPath => tsParser.tsParse(vscode.Uri.file(fsPath)),
+  );
+
+  return new Set(Object.keys(componentInfo.chunkComponentInfoRecord));
+}
+
 type CustomComponent = { moduleName: string; rootTag: string };
+
+function findMiniprogramRoot(wxmlPath: string): string | undefined {
+  let directory = path.dirname(wxmlPath);
+  let appJsonRoot: string | undefined;
+
+  while (true) {
+    if (appJsonRoot === undefined && fs.existsSync(path.join(directory, "app.json"))) appJsonRoot = directory;
+
+    const projectConfigPath = path.join(directory, "project.config.json");
+    if (fs.existsSync(projectConfigPath)) {
+      try {
+        const config = JSON.parse(fs.readFileSync(projectConfigPath, "utf8")) as { miniprogramRoot?: unknown };
+        if (typeof config.miniprogramRoot === "string" && config.miniprogramRoot !== "") {
+          return path.resolve(directory, config.miniprogramRoot);
+        }
+      } catch {
+        // Fall back to the nearest app.json when project configuration is missing or invalid.
+      }
+    }
+
+    const parent = path.dirname(directory);
+    if (parent === directory) return appJsonRoot;
+    directory = parent;
+  }
+}
+
+function resolveCustomComponentPath(wxmlPath: string, reference: string): string | undefined {
+  const miniprogramRoot = reference.startsWith("/") ? findMiniprogramRoot(wxmlPath) : undefined;
+  if (reference.startsWith("/") && miniprogramRoot === undefined) return undefined;
+  const absolute = miniprogramRoot === undefined
+    ? path.resolve(path.dirname(wxmlPath), reference)
+    : path.resolve(miniprogramRoot, reference.slice(1));
+  const candidates = [
+    absolute.endsWith(".wxml") ? absolute : `${absolute}.wxml`,
+    path.join(absolute, "index.wxml"),
+  ];
+
+  return candidates.find(candidate => fs.existsSync(candidate));
+}
 
 function resolveCustomComponent(wxmlPath: string, tagName: string): CustomComponent | undefined {
   const jsonPath = wxmlPath.replace(/\.wxml$/, ".json");
@@ -37,12 +92,7 @@ function resolveCustomComponent(wxmlPath: string, tagName: string): CustomCompon
     const config = JSON.parse(fs.readFileSync(jsonPath, "utf8")) as { usingComponents?: Record<string, string> };
     const reference = config.usingComponents?.[tagName];
     if (reference === undefined || reference === "") return undefined;
-    const absolute = path.resolve(path.dirname(wxmlPath), reference);
-    const candidates = [
-      absolute.endsWith(".wxml") ? absolute : `${absolute}.wxml`,
-      path.join(absolute, "index.wxml"),
-    ];
-    const componentPath = candidates.find(candidate => fs.existsSync(candidate));
+    const componentPath = resolveCustomComponentPath(wxmlPath, reference);
     if (componentPath === undefined) return undefined;
     const root = scanWxml(fs.readFileSync(componentPath, "utf8"), ["class", "style"])[0];
 
@@ -89,7 +139,8 @@ function appendAttribute(
 export async function generatePython(wxmlPath: string, wxmlText: string, options: MiniTestOptions): Promise<string> {
   const componentName = path.basename(path.dirname(wxmlPath));
   const className = `${pascal(componentName)}Component`;
-  const infos = scanWxml(wxmlText, options.generatedAttributes);
+  const chunkMarkers = await getChunkMarkers(wxmlPath);
+  const infos = scanWxml(wxmlText, options.generatedAttributes, chunkMarkers);
   const fields: string[] = [];
   const partialFields: string[] = [];
   const methods: string[] = [
@@ -102,6 +153,7 @@ export async function generatePython(wxmlPath: string, wxmlText: string, options
   const records: string[] = [];
   const customValues: string[] = [];
   const customFields: string[] = [];
+  const partialCustomFields: string[] = [];
   const customImports = new Set<string>();
 
   for (const info of infos) {
@@ -112,7 +164,9 @@ export async function generatePython(wxmlPath: string, wxmlText: string, options
       const moduleName = component?.moduleName ?? tag;
       const importedName = `${pascal(moduleName)}Component`;
       const componentRoot = component?.rootTag ?? tag;
-      customImports.add(`from miniTest.components.${moduleName} import ${importedName}, ${importedName}Info`);
+      customImports.add(
+        `from miniTest.components.${moduleName} import ${importedName}, ${importedName}Info, Partial${importedName}Info`,
+      );
       const customId = info.element.attribs.cid ?? moduleName;
       const method = `get${pascal(tag)}ComponentInfo`;
       const type = isLoop(info.scope)
@@ -120,7 +174,13 @@ export async function generatePython(wxmlPath: string, wxmlText: string, options
         : isConditional(info.scope)
         ? `${importedName}Info | None`
         : `${importedName}Info`;
+      const partialType = isLoop(info.scope)
+        ? `List[Partial${importedName}Info]`
+        : isConditional(info.scope)
+        ? `Partial${importedName}Info | None`
+        : `Partial${importedName}Info`;
       customFields.push(`        "${tag}": ${type},`);
+      partialCustomFields.push(`        "${tag}": ${partialType},`);
       if (isLoop(info.scope)) {
         methods.push(
           `    def ${method}(self, cid: str) -> List[${importedName}]:`,
@@ -245,13 +305,24 @@ export async function generatePython(wxmlPath: string, wxmlText: string, options
     "from miniTest.common import Common, BaseElement, DiffConfig",
     ...customImports,
     "",
+    ...(customFields.length
+      ? [
+        "CustomComponentInfo = TypedDict(\"CustomComponentInfo\", {",
+        ...customFields,
+        "})",
+        "PartialCustomComponentInfo = TypedDict(\"PartialCustomComponentInfo\", {",
+        ...partialCustomFields,
+        "}, total=False)",
+        "",
+      ]
+      : []),
     `${className}Info = TypedDict("${className}Info", {`,
     ...fields,
-    ...(customFields.length ? ["        \"customComponents\": dict,"] : []),
+    ...(customFields.length ? ["        \"customComponents\": CustomComponentInfo,"] : []),
     "})",
     `Partial${className}Info = TypedDict("Partial${className}Info", {`,
     ...partialFields,
-    ...(customFields.length ? ["        \"customComponents\": dict,"] : []),
+    ...(customFields.length ? ["        \"customComponents\": PartialCustomComponentInfo,"] : []),
     "}, total=False)",
     "",
     ...methods,

@@ -35,7 +35,7 @@ WXML、JSON 和 TypeScript 诊断可提供相应的 Quick Fix。TypeScript 未�
 
 ### 定义跳转
 
-在组件 WXML 中使用 VS Code 的“转到定义”（F12 / Ctrl+单击；macOS 通常为 Cmd+单击）可跳转到已识别的 Annil 定义，包括自定义组件声明、部分组件属性对应的数据字段、Chunk 静态 `id` 对应的声明，以及 Root 数据字段。
+在组件 WXML 中使用 VS Code 的“转到定义”（F12 / Ctrl+单击；macOS 通常为 Cmd+单击）可跳转到已识别的 Annil 定义，包括自定义组件声明、部分组件属性对应的数据字段、Chunk ID 对应的声明、Chunk 宿主上的事件名对应的 `events` 配置，以及 Root 数据字段。
 
 ### 组件与页面创建
 
@@ -43,7 +43,7 @@ WXML、JSON 和 TypeScript 诊断可提供相应的 Quick Fix。TypeScript 未�
 
 ### miniTest 类生成
 
-打开 WXML 文件并运行 `annil.generateMiniTestClass`，扩展会根据 WXML 内容生成 Python miniTest 包装类。默认输出目录为工作区下的 `miniTest/components`。
+打开 WXML 文件并运行 `annil.generateMiniTestClass`，扩展会根据 WXML 内容生成 Python miniTest 包装类。ChunkComponent 通过原生标签 ID 识别：使用最后一个 `_` 后的字段匹配 TS 变量名；没有 `_` 时整个 ID 即为标记。该规则同时用于 WXML 诊断和定义跳转。Chunk 宿主仍按普通原生节点处理，不会作为自定义组件导入或写入 `customComponents`。默认输出目录为工作区下的 `miniTest/components`。
 
 ### 默认代码片段
 

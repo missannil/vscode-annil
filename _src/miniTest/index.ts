@@ -10,6 +10,19 @@ export async function generateMiniTestFile(document: vscode.TextDocument): Promi
   const content = await generatePython(document.uri.fsPath, document.getText(), options);
   await fs.promises.mkdir(directory, { recursive: true });
   await fs.promises.writeFile(target, content, "utf8");
+  const generatedDocument = await vscode.workspace.openTextDocument(vscode.Uri.file(target));
+  await vscode.window.showTextDocument(generatedDocument);
+  const formattingEdits = await vscode.commands.executeCommand<vscode.TextEdit[]>(
+    "vscode.executeFormatDocumentProvider",
+    generatedDocument.uri,
+    { tabSize: 4, insertSpaces: true },
+  );
+  if (formattingEdits?.length) {
+    const workspaceEdit = new vscode.WorkspaceEdit();
+    workspaceEdit.set(generatedDocument.uri, formattingEdits);
+    await vscode.workspace.applyEdit(workspaceEdit);
+  }
+  await generatedDocument.save();
 }
 
 export function miniTest(context: vscode.ExtensionContext): void {
