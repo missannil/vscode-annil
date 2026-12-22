@@ -1,0 +1,6 @@
+{
+  "component": true,
+  "usingComponents": {
+    "name-card": "./components/nameCard/nameCard"
+  }
+}

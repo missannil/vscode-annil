@@ -3,7 +3,7 @@
   "publisher": "missannil",
   "displayName": "Annil",
   "description": "为 Annil 微信小程序提供组件诊断、快速修复、定义跳转与代码生成",
-  "version": "0.10.26",
+  "version": "0.10.27",
   "license": "Apache-2.0",
   "keywords": [
     "annil",

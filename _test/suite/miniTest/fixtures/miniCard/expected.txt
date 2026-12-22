@@ -56,11 +56,14 @@ class MiniCardComponent(Common):
         return [element.attribute("data-index")[0] for element in self.getElementsOfItem()]
     def getInnerTextOfItem(self) -> List[str]:
         return [element.inner_text for element in self.getElementsOfItem()]
-    def getSubInlineComponentInfo(self, cid: str) -> SubInlineComponentInfo | None:
+    def getSubInlineRoot(self, cid: str) -> BaseElement | None:
         try:
-            return SubInlineComponent(self.rootElement.get_element(f"scroll-view[id$='{cid}']")).getComponentInfo()
+            return self.rootElement.get_element(f"scroll-view[id$='{cid}']")
         except Exception:
             return None
+    def getSubInlineComponent(self, cid: str) -> SubInlineComponent | None:
+        element = self.getSubInlineRoot(cid)
+        return SubInlineComponent(element) if element is not None else None
     def methodsRecord(self) -> dict:
         return {
             "miniCard_class": ["getClass", ""],
@@ -71,6 +74,7 @@ class MiniCardComponent(Common):
             "item_innerTextList": ["getInnerTextOfItem", ""],
         }
     def getComponentInfo(self) -> MiniCardComponentInfo:
+        componentSubInline = self.getSubInlineComponent("inline")
         return {
             "miniCard_class": self.getClass(),
             "miniCard_data-state": self.getDataState(),
@@ -79,7 +83,7 @@ class MiniCardComponent(Common):
             "item_data-indexList": self.getDataIndexOfItem(),
             "item_innerTextList": self.getInnerTextOfItem(),
             "customComponents": {
-            "sub-inline": self.getSubInlineComponentInfo("inline"),
+            "sub-inline": componentSubInline.getComponentInfo() if componentSubInline is not None else None,
             },
         }
     def assertComponentInfo(self, expectedInfo: PartialMiniCardComponentInfo, diffConfig: DiffConfig | None = None) -> None:

@@ -7,6 +7,25 @@ import type { ScopeType, TagInfo } from "./types.js";
 const defaultAttributes = new Set(["class", "style"]);
 const events = ["bind:tap", "catch:tap"];
 
+function firstElement(nodes: readonly Domhandler.ChildNode[]): Domhandler.Element | undefined {
+  for (const child of nodes) {
+    if (child.type !== "tag") continue;
+    const element = child as Domhandler.Element;
+    if (element.tagName !== "block") return element;
+
+    const nestedElement = firstElement(element.children);
+    if (nestedElement !== undefined) return nestedElement;
+  }
+
+  return undefined;
+}
+
+export function getWxmlRootTag(text: string): string | undefined {
+  const document = parseDocument(text, { xmlMode: true });
+
+  return firstElement(document.childNodes)?.tagName;
+}
+
 function hasText(node: Domhandler.Element): boolean {
   const children = node.children.filter(child => child.type !== "comment");
 
@@ -45,11 +64,12 @@ function walk(
       walk(node.children, nextScope, result, root, attributes, chunkMarkers);
       continue;
     }
+    const isRoot = root.value;
+    root.value = false;
     const isCustom = !nativeComponents.has(node.tagName);
     const isChunk = !isCustom && resolveChunkComponentId(node.attribs.id, chunkMarkers) !== undefined;
     if (isCustom || isChunk || shouldKeep(node, attributes)) {
-      result.push({ element: node, isRoot: root.value, scope: [...scope], isCustom, hasInnerText: hasText(node) });
-      root.value = false;
+      result.push({ element: node, isRoot, scope: [...scope], isCustom, hasInnerText: hasText(node) });
     }
 
     walk(node.children, scope, result, root, attributes, chunkMarkers);

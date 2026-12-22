@@ -1,7 +1,7 @@
 import { fs, path, vscode } from "#deps";
 import { tsParser } from "../core/fileManager/tsParser.js";
 import { collectExternalComponentInfo } from "../core/tsAnalyzer/collectExternalSubComponentSources.js";
-import { scanWxml } from "./scanner.js";
+import { getWxmlRootTag, scanWxml } from "./scanner.js";
 import type { MiniTestOptions, ScopeType, TagInfo } from "./types.js";
 
 function pascal(value: string): string {
@@ -44,7 +44,7 @@ async function getChunkMarkers(wxmlPath: string): Promise<ReadonlySet<string>> {
   return new Set(Object.keys(componentInfo.chunkComponentInfoRecord));
 }
 
-type CustomComponent = { moduleName: string; rootTag: string };
+type CustomComponent = { moduleName: string; rootTag?: string };
 
 function findMiniprogramRoot(wxmlPath: string): string | undefined {
   let directory = path.dirname(wxmlPath);
@@ -94,9 +94,12 @@ function resolveCustomComponent(wxmlPath: string, tagName: string): CustomCompon
     if (reference === undefined || reference === "") return undefined;
     const componentPath = resolveCustomComponentPath(wxmlPath, reference);
     if (componentPath === undefined) return undefined;
-    const root = scanWxml(fs.readFileSync(componentPath, "utf8"), ["class", "style"])[0];
+    const rootTag = getWxmlRootTag(fs.readFileSync(componentPath, "utf8"));
 
-    return { moduleName: path.basename(path.dirname(componentPath)), rootTag: root?.element.tagName ?? "view" };
+    return {
+      moduleName: path.basename(path.dirname(componentPath)),
+      ...(rootTag === undefined ? {} : { rootTag }),
+    };
   } catch {
     return undefined;
   }
@@ -152,6 +155,7 @@ export async function generatePython(wxmlPath: string, wxmlText: string, options
   const values: string[] = [];
   const records: string[] = [];
   const customValues: string[] = [];
+  const customInfoSetup: string[] = [];
   const customFields: string[] = [];
   const partialCustomFields: string[] = [];
   const customImports = new Set<string>();
@@ -168,7 +172,15 @@ export async function generatePython(wxmlPath: string, wxmlText: string, options
         `from miniTest.components.${moduleName} import ${importedName}, ${importedName}Info, Partial${importedName}Info`,
       );
       const customId = info.element.attribs.cid ?? moduleName;
-      const method = `get${pascal(tag)}ComponentInfo`;
+      const method = `get${pascal(tag)}Component${isLoop(info.scope) ? "List" : ""}`;
+      const rootMethod = `get${pascal(tag)}Root${isLoop(info.scope) ? "List" : ""}`;
+      const componentVariable = `component${pascal(tag)}`;
+      const rootGetter = component?.rootTag !== undefined
+        ? `self.${rootMethod}(cid)`
+        : `self.rootElement.get_element(f"${selector(componentRoot, "{cid}")}")`;
+      const rootListGetter = component?.rootTag !== undefined
+        ? `self.${rootMethod}(cid)`
+        : `self.rootElement.get_elements(f"${selector(componentRoot, "{cid}")}")`;
       const type = isLoop(info.scope)
         ? `List[${importedName}Info]`
         : isConditional(info.scope)
@@ -181,35 +193,61 @@ export async function generatePython(wxmlPath: string, wxmlText: string, options
         : `Partial${importedName}Info`;
       customFields.push(`        "${tag}": ${type},`);
       partialCustomFields.push(`        "${tag}": ${partialType},`);
+      if (component?.rootTag !== undefined) {
+        if (isLoop(info.scope)) {
+          methods.push(
+            `    def ${rootMethod}(self, cid: str) -> List[BaseElement]:`,
+            `        return self.rootElement.get_elements(f"${selector(componentRoot, "{cid}")}")`,
+          );
+        } else if (isConditional(info.scope)) {
+          methods.push(
+            `    def ${rootMethod}(self, cid: str) -> BaseElement | None:`,
+            "        try:",
+            `            return self.rootElement.get_element(f"${selector(componentRoot, "{cid}")}")`,
+            "        except Exception:",
+            "            return None",
+          );
+        } else {
+          methods.push(
+            `    def ${rootMethod}(self, cid: str) -> BaseElement:`,
+            `        return self.rootElement.get_element(f"${selector(componentRoot, "{cid}")}")`,
+          );
+        }
+      }
       if (isLoop(info.scope)) {
         methods.push(
           `    def ${method}(self, cid: str) -> List[${importedName}]:`,
-          `        return [${importedName}(element) for element in self.rootElement.get_elements(f"${
-            selector(componentRoot, "{cid}")
-          }")]`,
+          `        return [${importedName}(element) for element in ${rootListGetter}]`,
         );
         customValues.push(
-          `            "${tag}": [element.getComponentInfo() for element in self.${method}("${customId}")],`,
+          `            "${tag}": [component.getComponentInfo() for component in self.${method}("${customId}")],`,
         );
       } else if (isConditional(info.scope)) {
-        methods.push(
-          `    def ${method}(self, cid: str) -> ${importedName}Info | None:`,
-          "        try:",
-          `            return ${importedName}(self.rootElement.get_element(f"${
-            selector(componentRoot, "{cid}")
-          }")).getComponentInfo()`,
-          "        except Exception:",
-          "            return None",
+        if (component?.rootTag !== undefined) {
+          methods.push(
+            `    def ${method}(self, cid: str) -> ${importedName} | None:`,
+            `        element = ${rootGetter}`,
+            `        return ${importedName}(element) if element is not None else None`,
+          );
+        } else {
+          methods.push(
+            `    def ${method}(self, cid: str) -> ${importedName} | None:`,
+            "        try:",
+            `            return ${importedName}(${rootGetter})`,
+            "        except Exception:",
+            "            return None",
+          );
+        }
+        customInfoSetup.push(`        ${componentVariable} = self.${method}("${customId}")`);
+        customValues.push(
+          `            "${tag}": ${componentVariable}.getComponentInfo() if ${componentVariable} is not None else None,`,
         );
-        customValues.push(`            "${tag}": self.${method}("${customId}"),`);
       } else {
         methods.push(
-          `    def ${method}(self, cid: str) -> ${importedName}Info:`,
-          `        return ${importedName}(self.rootElement.get_element(f"${
-            selector(componentRoot, "{cid}")
-          }")).getComponentInfo()`,
+          `    def ${method}(self, cid: str) -> ${importedName}:`,
+          `        return ${importedName}(${rootGetter})`,
         );
-        customValues.push(`            "${tag}": self.${method}("${customId}"),`);
+        customValues.push(`            "${tag}": self.${method}("${customId}").getComponentInfo(),`);
       }
       continue;
     }
@@ -331,6 +369,7 @@ export async function generatePython(wxmlPath: string, wxmlText: string, options
     ...records,
     "        }",
     `    def getComponentInfo(self) -> ${className}Info:`,
+    ...customInfoSetup,
     "        return {",
     ...values,
     ...(customValues.length ? ["            \"customComponents\": {", ...customValues, "            },"] : []),

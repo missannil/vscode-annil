@@ -1,0 +1,6 @@
+<view
+	id="root"
+	class="root"
+>
+	<name-card cid="name" />
+</view>

@@ -1,0 +1,8 @@
+<block wx:if="{{attached}}">
+	<view id="{{cid}}">
+		<text
+			id="text"
+			class="text"
+		>Name</text>
+	</view>
+</block>

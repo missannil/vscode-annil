@@ -33,6 +33,28 @@ describe("miniTest 代码生成", () => {
     assert.match(content, /def assertComponentInfo\(/);
   });
 
+  test("子组件 getter 返回包装类，循环子组件 getter 使用 List 后缀", async () => {
+    const content = await generatePython(
+      "/workspace/components/card/card.wxml",
+      `<view><single-card cid="one" /><block wx:if="{{visible}}"><optional-card cid="two" /></block><block wx:for="{{items}}"><list-card cid="three" /></block></view>`,
+      { outputPath: "miniTest/components", generatedAttributes: ["class", "style"] },
+    );
+
+    assert.match(content, /def getSingleCardComponent\(self, cid: str\) -> SingleCardComponent:/);
+    assert.match(content, /def getOptionalCardComponent\(self, cid: str\) -> OptionalCardComponent \| None:/);
+    assert.match(content, /def getListCardComponentList\(self, cid: str\) -> List\[ListCardComponent\]:/);
+    assert.match(content, /componentOptionalCard = self\.getOptionalCardComponent\("two"\)/);
+    assert.match(content, /"single-card": self\.getSingleCardComponent\("one"\)\.getComponentInfo\(\)/);
+    assert.match(
+      content,
+      /"optional-card": componentOptionalCard\.getComponentInfo\(\) if componentOptionalCard is not None else None/,
+    );
+    assert.match(
+      content,
+      /"list-card": \[component\.getComponentInfo\(\) for component in self\.getListCardComponentList\("three"\)\]/,
+    );
+  });
+
   test("使用 usingComponents 别名解析实际组件，同时保留别名方法名", async () => {
     const workspacePath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (workspacePath === undefined || workspacePath.length === 0) {
@@ -62,9 +84,9 @@ describe("miniTest 代码生成", () => {
     );
     assert.match(content, /"customComponents": CustomComponentInfo/);
     assert.match(content, /"customComponents": PartialCustomComponentInfo/);
-    assert.match(content, /def getGoodsImageComponentInfo\(self, cid: str\) -> HimageComponentInfo:/);
+    assert.match(content, /def getGoodsImageComponent\(self, cid: str\) -> HimageComponent:/);
     assert.match(content, /image\[id\$='\{cid\}'\]/);
-    assert.match(content, /"goodsImage": self\.getGoodsImageComponentInfo\("Himage"\)/);
+    assert.match(content, /"goodsImage": self\.getGoodsImageComponent\("Himage"\)\.getComponentInfo\(\)/);
     assert.doesNotMatch(content, /miniTest\.components\.goodsImage/);
   });
 });
