@@ -84,14 +84,18 @@ export function createComponentCommand(
   uri: vscode.Uri,
   inputBox: (options?: vscode.InputBoxOptions) => Thenable<string | undefined> = vscode.window.showInputBox,
 ): Promise<void> {
-  return createAnnilComponent(uri, false, inputBox);
+  return createAnnilComponent(uri, false, inputBox).catch((error: unknown) => {
+    void vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error));
+  });
 }
 
 export function createPageCommand(
   uri: vscode.Uri,
   inputBox: (options?: vscode.InputBoxOptions) => Thenable<string | undefined> = vscode.window.showInputBox,
 ): Promise<void> {
-  return createAnnilComponent(uri, true, inputBox);
+  return createAnnilComponent(uri, true, inputBox).catch((error: unknown) => {
+    void vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error));
+  });
 }
 
 export function rightClickManager(context: vscode.ExtensionContext): void {

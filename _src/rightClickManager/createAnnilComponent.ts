@@ -1,5 +1,5 @@
 import { vscode } from "#deps";
-import { getSnippet } from "../snippets/index.js";
+import { generateComponentFiles } from "../componentCreation/generateComponent.js";
 
 type CreationInput = {
   fileName: string;
@@ -41,27 +41,23 @@ export async function createAnnilComponent(
   if (creationInput === undefined) return;
   const { fileName: newFileName, pagePath } = creationInput;
 
+  const files = generateComponentFiles({
+    kind: isPage ? "page" : "component",
+    name: newFileName,
+    ...(pagePath === undefined ? {} : { pagePath }),
+  });
   const newDirUri = vscode.Uri.joinPath(uri, newFileName);
+  try {
+    await vscode.workspace.fs.stat(newDirUri);
+    throw new Error(`目标目录已存在，未覆盖任何文件：${newDirUri.fsPath}`);
+  } catch (error) {
+    if (!(error instanceof vscode.FileSystemError) || error.code !== "FileNotFound") throw error;
+  }
+
   await vscode.workspace.fs.createDirectory(newDirUri);
-  for (const fileType of ["typescript", "json", "wxml", "wxss"] as const) {
-    const extension = fileType === "typescript" ? "ts" : fileType;
-    const fileUri = vscode.Uri.joinPath(newDirUri, `${newFileName}.${extension}`);
-    const content = fileType === "typescript"
-      ? processSnippet(getSnippet(fileType, isPage), newFileName, pagePath)
-      : getSnippet(fileType, isPage);
-    await vscode.workspace.fs.writeFile(fileUri, new TextEncoder().encode(content));
+  for (const file of files) {
+    const fileUri = vscode.Uri.joinPath(newDirUri, file.fileName);
+    await vscode.workspace.fs.writeFile(fileUri, new TextEncoder().encode(file.content));
   }
   void vscode.window.showTextDocument(vscode.Uri.joinPath(newDirUri, `${newFileName}.ts`));
-}
-
-export function processSnippet(snippet: string, fileName: string, pagePath?: string): string {
-  if (!snippet) return "";
-
-  const componentType = fileName.charAt(0).toUpperCase() + fileName.slice(1);
-
-  return snippet
-    .replaceAll("\\$${1/(.*)/${1:/pascalcase}/}", `$${componentType}`)
-    .replace(/\$1/g, fileName)
-    .replace(/\$2/g, pagePath ?? componentType)
-    .replace(/\$0/g, "");
 }

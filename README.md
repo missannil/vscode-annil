@@ -41,6 +41,18 @@ WXML、JSON 和 TypeScript 诊断可提供相应的 Quick Fix。TypeScript 未�
 
 在 Explorer 中右键目标文件夹，选择“新建自定义组件”或“新建页面组件”。扩展会根据内置或用户自定义代码片段生成 `.ts`、`.json`、`.wxml` 和 `.wxss` 文件。
 
+Agent 或终端也可以使用同一生成逻辑：
+
+```sh
+pnpm --silent --dir /path/to/vscode-annil run create-component -- \
+  --kind component \
+  --name productCard \
+  --workspace-root /path/to/consumer-project \
+  --parent-dir miniprogram/components
+```
+
+页面使用 `--kind page` 并额外提供 `--page-path pages/profile/profile`。`--parent-dir` 必须是工作区内已存在的相对目录；成功时 CLI 输出创建文件的 JSON 清单，目标目录已存在时拒绝覆盖。命令读取与 VS Code 插件相同的默认/用户 snippets。升级后如仍生成旧模板，说明已有用户 snippet 覆盖内置模板；可用 `annil.insertDefaultSnippet` 恢复对应默认片段。
+
 ### miniTest 类生成
 
 打开 WXML 文件并运行 `annil.generateMiniTestClass`，扩展会根据 WXML 内容生成 Python miniTest 包装类。ChunkComponent 通过原生标签 ID 识别：使用最后一个 `_` 后的字段匹配 TS 变量名；没有 `_` 时整个 ID 即为标记。该规则同时用于 WXML 诊断和定义跳转。Chunk 宿主仍按普通原生节点处理，不会作为自定义组件导入或写入 `customComponents`。默认输出目录为工作区下的 `miniTest/components`。

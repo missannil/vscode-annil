@@ -1,4 +1,5 @@
-import { path, process } from "#deps";
+import path from "node:path";
+import process from "node:process";
 
 export function getUserSnippetsPath(): string {
   const testSnippetsPath = process.env.ANNIL_TEST_SNIPPETS_PATH;

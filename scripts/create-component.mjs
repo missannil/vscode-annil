@@ -1,0 +1,24 @@
+import { build } from "esbuild";
+import { spawnSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const extensionRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const outputFile = path.join(extensionRoot, "out", "cli", "create-component.js");
+
+await build({
+  entryPoints: [path.join(extensionRoot, "_src", "cli", "createComponent.ts")],
+  outfile: outputFile,
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  mainFields: ["module", "main"],
+  target: "node22",
+});
+
+const result = spawnSync(process.execPath, [outputFile, ...process.argv.slice(2)], {
+  stdio: "inherit",
+});
+if (result.error !== undefined) throw result.error;
+
+process.exitCode = result.status ?? 1;
