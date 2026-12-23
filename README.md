@@ -44,7 +44,7 @@ WXML、JSON 和 TypeScript 诊断可提供相应的 Quick Fix。TypeScript 未�
 Agent 或终端也可以使用同一生成逻辑：
 
 ```sh
-pnpm --silent --dir /path/to/vscode-annil run create-component -- \
+node /path/to/vscode-annil/scripts/create-component.mjs \
   --kind component \
   --name productCard \
   --workspace-root /path/to/consumer-project \
@@ -52,6 +52,18 @@ pnpm --silent --dir /path/to/vscode-annil run create-component -- \
 ```
 
 页面使用 `--kind page` 并额外提供 `--page-path pages/profile/profile`。`--parent-dir` 必须是工作区内已存在的相对目录；成功时 CLI 输出创建文件的 JSON 清单，目标目录已存在时拒绝覆盖。命令读取与 VS Code 插件相同的默认/用户 snippets。升级后如仍生成旧模板，说明已有用户 snippet 覆盖内置模板；可用 `annil.insertDefaultSnippet` 恢复对应默认片段。
+
+### 单组件检查 CLI
+
+检查器 CLI 只检查指定组件目录中的 `.ts`、`.json`、`.wxml`，不会扫描或报告其他组件。它会按需要读取该组件引用的子组件 TS 定义以解析契约；外部依赖文件不会被作为检查目标。配置读取工作区的 `.vscode/settings.json` 和插件默认值，不读取 VS Code 用户级设置。
+
+```sh
+node /path/to/vscode-annil/scripts/check-component.mjs \
+  --workspace-root "$PWD" \
+  --component-file miniprogram/components/productCard/productCard.wxml
+```
+
+`--component-file` 可指向目标组件的 `.ts`、`.json` 或 `.wxml` 文件。成功检查后 stdout 输出 JSON 诊断结果：退出码 `0` 表示无诊断，`1` 表示存在诊断，`2` 表示参数、组件文件或解析错误。
 
 ### miniTest 类生成
 

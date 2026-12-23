@@ -173,6 +173,7 @@
     "clean": "rm -rf ./out && find ./_src ./_test -type f \\( -name '*.d.ts' -o -name '*.js' \\) -delete",
     "build": "node esbuild.config.js",
     "create-component": "node scripts/create-component.mjs",
+    "check-component": "node scripts/check-component.mjs",
     "build:test": "tsc --pretty false",
     "typecheck": "tsc --noEmit",
     "test:extension": "pnpm run typecheck && pnpm run clean && pnpm run build && pnpm run build:test && node scripts/run-extension-tests.mjs",

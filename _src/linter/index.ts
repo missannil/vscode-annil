@@ -56,6 +56,26 @@ class Linter {
     this.#checkedDirs.add(getComponentDir(uri));
   }
 
+  public async checkComponent(uri: vscode.Uri): Promise<
+    Array<{ uri: vscode.Uri; diagnostics: readonly vscode.Diagnostic[] }>
+  > {
+    if (!isComponentUri(uri)) {
+      throw new Error("目标文件不属于完整组件：同目录必须包含 .ts、.json 和 .wxml 文件。");
+    }
+
+    await this.#fetchComponentInfo(uri);
+    await this.#diagnoseComponent(uri);
+
+    return [
+      getSiblingUri(uri, ".ts"),
+      getSiblingUri(uri, ".json"),
+      getSiblingUri(uri, ".wxml"),
+    ].map((fileUri) => ({
+      uri: fileUri,
+      diagnostics: this.#diagnosticCollection.get(fileUri) ?? [],
+    }));
+  }
+
   public init(context: vscode.ExtensionContext): void {
     // 注册诊断集合，确保在插件停用时清理
     context.subscriptions.push(this.#diagnosticCollection);
@@ -85,7 +105,11 @@ class Linter {
   }
 
   #onDidChangeTextDocument(): void {
-    const debouncedDiagnose = debounce(this.#diagnoseComponent, 200);
+    const debouncedDiagnose = debounce((uri: vscode.Uri) => {
+      void this.#diagnoseComponent(uri).catch((error: unknown) => {
+        console.error("检查组件失败:", error);
+      });
+    }, 200);
     const debouncedRefresh = debounce(this.#refreshDependentComponents, 200);
     this.#disposables.push(vscode.workspace.onDidChangeTextDocument(async (event) => {
       const uri = event.document.uri;
@@ -216,7 +240,7 @@ class Linter {
    * - 首次打开：由 #fetchComponentInfo 先填充
    * - 文件变更：在 #onDidChangeTextDocument 中已通过 updateFromText 更新对应缓存
    */
-  #diagnoseComponent(uri: vscode.Uri): void {
+  async #diagnoseComponent(uri: vscode.Uri): Promise<void> {
     const tsUri = getSiblingUri(uri, ".ts");
     const jsonUri = getSiblingUri(uri, ".json");
     const wxmlUri = getSiblingUri(uri, ".wxml");
@@ -225,7 +249,7 @@ class Linter {
     const jsonInfo = nonNullable(jsonParser.getCached(jsonUri.fsPath));
     const wxmlInfo = nonNullable(wxmlParser.getCached(wxmlUri.fsPath));
 
-    void this.#diagnoseWithExternalSubComponents(tsUri, jsonUri, wxmlUri, tsInfo, jsonInfo, wxmlInfo);
+    await this.#diagnoseWithExternalSubComponents(tsUri, jsonUri, wxmlUri, tsInfo, jsonInfo, wxmlInfo);
   }
 
   /** 外部 TS 文件变化时，只重新检查依赖它的主组件。 */
@@ -315,7 +339,7 @@ class Linter {
     let checked = false;
     try {
       await this.#fetchComponentInfo(uri);
-      this.#diagnoseComponent(uri);
+      await this.#diagnoseComponent(uri);
       checked = true;
     } catch {
       // 文件不存在或解析失败时不标记目录，待文件恢复后允许重新检查。

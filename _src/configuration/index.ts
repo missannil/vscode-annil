@@ -69,6 +69,12 @@ class Configuration {
     this.updateValidDatas();
     this.updateInnerDataPrefix();
   }
+  public initCli(): void {
+    this.updateIgnoreTags();
+    this.updateAllowUnknownAttributes();
+    this.updateValidDatas();
+    this.updateInnerDataPrefix();
+  }
 }
 
 export const configuration = new Configuration();

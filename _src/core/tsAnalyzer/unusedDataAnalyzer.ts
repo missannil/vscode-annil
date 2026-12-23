@@ -307,8 +307,11 @@ function createDiagnostic(
   const start = leadingWhitespace > 0
     ? new vscode.Position(declaration.start.line, 0)
     : declaration.start;
+  const end = leadingWhitespace > 0
+    ? new vscode.Position(declaration.start.line, leadingWhitespace)
+    : declaration.end;
   const diagnostic = new vscode.Diagnostic(
-    new vscode.Range(start, new vscode.Position(declaration.start.line, leadingWhitespace)),
+    new vscode.Range(start, end),
     kind === "suggestInternal" ? "建议改为内部字段" : "未使用到的数据",
     vscode.DiagnosticSeverity.Warning,
   );
